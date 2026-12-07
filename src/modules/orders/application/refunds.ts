@@ -11,15 +11,15 @@ import { DomainError } from "@/platform/errors";
 import { uuidv7 } from "@/platform/ids";
 import { enqueueOutbox } from "@/platform/outbox";
 import { setTransitionContext } from "@/platform/transitions";
-import { evaluateRefundPolicy, worstDisclosure } from "../domain/refund-policy";
+import { classifyRefundDecision, defaultReviewReasonForHold, sanitizeEvidenceReferences, worstDisclosure } from "../domain/refund-policy";
 import { REFUND_REVIEW_REASONS } from "../domain/types";
 import type { DisclosureStateName, RefundDecision, RefundDestination, RefundExternalOutcome, RefundReviewReason, RefundStatus } from "../domain/types";
 import { ORDER_COLS, SYSTEM, first, iso, loadItems, moveOrder, unitRef } from "./core";
 import type { OrderRow, OrdersDeps } from "./core";
-import { getRefundThresholds } from "./settings";
+import { determineRefundTier, getRefundThresholds } from "./settings";
 
 /**
- * REFUNDS (Phase 2b-9). Every rule here is either read from the versioned policy tables (B12 placeholders 'temporary-0') or is a
+ * REFUNDS (Phase 2b-9 + P1-C). Every rule here is either read from the versioned policy tables (B12 placeholders 'temporary-0') or is a
  * fail-closed REFUND_BLOCKED. Nothing in this file chooses a revenue, cost or prepayment treatment (D10): money is only ever returned by
  *   (a) the EXACT MIRROR (ledger reversal) of the order's own settlement posting, or
  *   (b) the approved D9 suspense rules (suspense -> wallet, or reversal of the suspense posting).
@@ -30,39 +30,24 @@ export type RefundRequester = { type: "CUSTOMER"; userId: string } | ({ type: "A
 
 export interface RefundView {
   id: string; orderId: string; holdId: string | null; source: "ORDER_PAYMENT" | "SUSPENSE_RECEIPT"; amount: number; destination: RefundDestination;
-  status: RefundStatus; decision: RefundDecision; policyVersion: string; thresholdVersion: number; tier: "TIER_1" | "TIER_2"; externalOutcome: RefundExternalOutcome; attempts: number;
+  status: RefundStatus; decision: RefundDecision; policyVersion: string; thresholdVersion: number | null; tier: "TIER_1" | "TIER_2"; externalOutcome: RefundExternalOutcome; attempts: number;
   requestedBy: string; decidedBy: string | null; ledgerTxnId: number | null; reasonCode: string; reviewReason: RefundReviewReason | null; evidenceReferences: string[];
 }
 const RCOLS = sql`id, order_id, hold_id, source, suspense_key, payment_id, requested_by, requester_type, reason_code, amount, destination, status, threshold_version, tier, policy_version, decision, review_reason, evidence_references, decided_by, override_reason, external_outcome, gateway_refund_ref, attempts, ledger_txn_id`;
 interface RefundRow {
   id: string; order_id: string; hold_id: string | null; source: "ORDER_PAYMENT" | "SUSPENSE_RECEIPT"; suspense_key: string | null; payment_id: string | null; requested_by: string;
-  requester_type: string; reason_code: string; amount: string | number; destination: RefundDestination; status: RefundStatus; threshold_version: number; tier: "TIER_1" | "TIER_2";
+  requester_type: string; reason_code: string; amount: string | number; destination: RefundDestination; status: RefundStatus; threshold_version: number | null; tier: "TIER_1" | "TIER_2";
   policy_version: string; decision: RefundDecision; review_reason: RefundReviewReason | null; evidence_references: unknown;
   decided_by: string | null; override_reason: string | null; external_outcome: RefundExternalOutcome; gateway_refund_ref: string | null; attempts: number; ledger_txn_id: string | number | null;
 }
 const view = (r: RefundRow): RefundView => ({
   id: r.id, orderId: r.order_id, holdId: r.hold_id, source: r.source, amount: Number(r.amount), destination: r.destination, status: r.status, decision: r.decision, policyVersion: r.policy_version,
-  thresholdVersion: Number(r.threshold_version), tier: r.tier,
+  thresholdVersion: r.threshold_version === null ? null : Number(r.threshold_version), tier: r.tier,
   reviewReason: r.review_reason,
   evidenceReferences: Array.isArray(r.evidence_references) ? (r.evidence_references as string[]) : typeof r.evidence_references === "string" ? JSON.parse(r.evidence_references) : [],
   externalOutcome: r.external_outcome, attempts: r.attempts, requestedBy: r.requested_by, decidedBy: r.decided_by, ledgerTxnId: r.ledger_txn_id === null ? null : Number(r.ledger_txn_id), reasonCode: r.reason_code,
 });
 const blocked = (m: string): DomainError => new DomainError("REFUND_BLOCKED", m);
-
-function sanitizeEvidenceReferences(refs?: readonly string[]): string[] {
-  if (!refs || refs.length === 0) return [];
-  if (refs.length > 20) throw new DomainError("REFUND_INVALID", "at most 20 evidence references allowed");
-  const sanitized: string[] = [];
-  for (const raw of refs) {
-    if (typeof raw !== "string") throw new DomainError("REFUND_INVALID", "evidence references must be strings");
-    const r = raw.trim();
-    if (r.length < 3 || r.length > 100) throw new DomainError("REFUND_INVALID", "evidence reference length must be between 3 and 100 characters");
-    if (!/^[A-Za-z0-9_.:#/-]{3,100}$/.test(r)) throw new DomainError("REFUND_INVALID", "evidence references must be safe identifiers");
-    if (/bearer|token|password|secret|apikey|cvv|\b\d{16}\b/i.test(r)) throw new DomainError("REFUND_INVALID", "evidence references cannot contain credentials or secrets");
-    if (!sanitized.includes(r)) sanitized.push(r);
-  }
-  return sanitized;
-}
 
 /**
  * Load a refund policy version's rules. With `version` (P1-A): exactly that version — an order is evaluated under the version recorded when
@@ -90,7 +75,7 @@ export async function requestRefund(
   const sanitizedRefs = sanitizeEvidenceReferences(input.evidenceReferences);
   if (by.type === "ADMIN") await by.authorize("orders.refunds.request");
   const requestedBy = by.type === "CUSTOMER" ? by.userId : by.actor.id;
-  const hash = createHash("sha256").update(JSON.stringify([input.orderId, input.holdId ?? null, input.destination, input.reasonCode, input.reviewReason ?? null])).digest("hex");
+  const hash = createHash("sha256").update(JSON.stringify([input.orderId, input.holdId ?? null, input.destination, input.reasonCode, input.reviewReason ?? null, sanitizedRefs])).digest("hex");
   return withTransaction(deps.db, async (tx) => {
     const o = first<OrderRow>(await tx.execute(sql`select ${ORDER_COLS} from orders where id = ${input.orderId} for update`));
     if (!o || (by.type === "CUSTOMER" && o.user_ref !== by.userId)) throw new DomainError("ORDER_NOT_FOUND", "order not found");
@@ -106,6 +91,16 @@ export async function requestRefund(
     let states: { itemId: string; amount: number; state: DisclosureStateName }[] = [];
     let holdId: string | null = null;
     let holdReason: string | null = null;
+    const loadItemStates = async () => {
+      const out: { itemId: string; amount: number; state: DisclosureStateName }[] = [];
+      for (const i of await loadItems(tx, o.id)) {
+        const per: DisclosureStateName[] = [];
+        for (let k = 1; k <= i.quantity; k++) per.push((await deliveryStatus(tx, unitRef(i.id, k))).state);
+        const li = first<{ line_total: string }>(await tx.execute(sql`select line_total from order_items where id = ${i.id}`))!;
+        out.push({ itemId: i.id, amount: Number(li.line_total), state: worstDisclosure(per) });
+      }
+      return out;
+    };
     if (input.holdId) {
       const h = first<{ id: string; order_id: string; reason: string; resolved_at: unknown }>(await tx.execute(sql`select id, order_id, reason, resolved_at from order_holds where id = ${input.holdId} for update`));
       if (!h || h.order_id !== o.id) throw new DomainError("ORDER_NOT_FOUND", "hold not found for this order");
@@ -123,8 +118,10 @@ export async function requestRefund(
         suspenseKey = parked.idempotencyKey;
         amount = Math.max(...parked.entries.map((e) => Number(e.amount)));
       } else if (o.settlement_ledger_txn_id !== null) {
+        if (o.payment_method !== input.destination) throw blocked(`a ${o.payment_method}-paid order can only be refunded to ${o.payment_method} (other conversions need the accountant's decision, D10)`);
         source = "ORDER_PAYMENT";
         amount = Number(o.total);
+        states = await loadItemStates();
       } else {
         throw blocked("the received money is not parked in suspense and there is no settlement posting; nothing safe to refund");
       }
@@ -132,45 +129,25 @@ export async function requestRefund(
       if (!PAID_LIVE.includes(o.status) || o.payment_status !== "SUCCEEDED") throw new DomainError("REFUND_INVALID", `order is ${o.status}; only a paid order (or a payment hold) can be refunded`);
       if (o.payment_method !== input.destination) throw blocked(`a ${o.payment_method}-paid order can only be refunded to ${o.payment_method} (other conversions need the accountant's decision, D10)`);
       if (o.settlement_ledger_txn_id === null) throw blocked("the order has no settlement posting to reverse (D10 undecided)");
-      for (const i of await loadItems(tx, o.id)) {
-        const per: DisclosureStateName[] = [];
-        for (let k = 1; k <= i.quantity; k++) per.push((await deliveryStatus(tx, unitRef(i.id, k))).state);
-        const li = first<{ line_total: string }>(await tx.execute(sql`select line_total from order_items where id = ${i.id}`))!;
-        states.push({ itemId: i.id, amount: Number(li.line_total), state: worstDisclosure(per) });
-      }
+      states = await loadItemStates();
     }
     if (source === "SUSPENSE_RECEIPT") states = [];
     if (input.destination === "GATEWAY" && !o.payment_id) throw blocked("this order has no gateway payment");
 
-    const policyDecision = states.length > 0 ? evaluateRefundPolicy(policy.rules, states.map((s) => s.state)) : "ELIGIBLE";
-    const hasRevealed = states.some((s) => s.state === "REVEALED_BY_CUSTOMER" || s.state === "REVEALED_BY_ADMIN_ONLY");
-
-    let decision: RefundDecision;
-    if (hasRevealed || input.reviewReason === "REVEALED_DISPUTE" || policyDecision === "OVERRIDE_REQUIRED") {
-      decision = "OVERRIDE_REQUIRED";
-    } else if (policyDecision === "DENIED") {
-      decision = "DENIED";
-    } else if (
-      input.reviewReason !== undefined ||
-      policyDecision === "REVIEW_REQUIRED" ||
-      (input.holdId && holdReason !== "LATE_PAYMENT_NO_RESERVATION")
-    ) {
-      decision = "REVIEW_REQUIRED";
-    } else {
-      decision = "ELIGIBLE";
-    }
+    const effectiveReviewReason: RefundReviewReason | null = input.reviewReason ?? defaultReviewReasonForHold(holdReason);
+    const decision = classifyRefundDecision({ rules: policy.rules, states: states.map((s) => s.state), holdReason, reviewReason: effectiveReviewReason });
 
     const threshold = await getRefundThresholds(tx);
-    const tier: "TIER_1" | "TIER_2" = amount > threshold.values.requiresTier2AboveRial ? "TIER_2" : "TIER_1";
+    const tier = determineRefundTier(amount, threshold.values.requiresTier2AboveRial);
 
     const id = uuidv7(deps.clock);
     const now = iso(deps.clock.now());
     await setTransitionContext(tx, { actorId: requestedBy, reason: "refund requested" });
     await tx.execute(sql`insert into refunds (id, order_id, hold_id, source, suspense_key, payment_id, requested_by, requester_type, reason_code, amount, destination, status, threshold_version, tier, policy_version, eligibility_snapshot, evidence_references, decision, review_reason, request_hash, created_at, updated_at)
       values (${id}, ${o.id}, ${holdId}, ${source}, ${suspenseKey}, ${o.payment_id}, ${requestedBy}, ${by.type}, ${input.reasonCode}, ${amount}, ${input.destination}, 'REQUESTED', ${threshold.version}, ${tier}, ${policy.version},
-              ${JSON.stringify({ policyVersion: policy.version, items: states, source })}::jsonb, ${JSON.stringify(sanitizedRefs)}::jsonb, ${decision}, ${input.reviewReason ?? null}, decode(${hash}, 'hex'), ${now}::timestamptz, ${now}::timestamptz)`);
+              ${JSON.stringify({ policyVersion: policy.version, items: states, source })}::jsonb, ${JSON.stringify(sanitizedRefs)}::jsonb, ${decision}, ${effectiveReviewReason}, decode(${hash}, 'hex'), ${now}::timestamptz, ${now}::timestamptz)`);
     for (const s of states) await tx.execute(sql`insert into refund_items (id, refund_id, order_item_id, amount, disclosure_state) values (${uuidv7(deps.clock)}, ${id}, ${s.itemId}, ${s.amount}, ${s.state})`);
-    await recordAudit(tx, { actor: by.type === "CUSTOMER" ? { type: "USER", id: by.userId } : by.actor, action: "orders.refund.requested", entity: { type: "refund", id }, metadata: { orderId: o.id, amount, destination: input.destination, decision, source, tier, thresholdVersion: threshold.version, reviewReason: input.reviewReason ?? null }, occurredAt: deps.clock.now() });
+    await recordAudit(tx, { actor: by.type === "CUSTOMER" ? { type: "USER", id: by.userId } : by.actor, action: "orders.refund.requested", entity: { type: "refund", id }, metadata: { orderId: o.id, amount, destination: input.destination, decision, source, tier, thresholdVersion: threshold.version, reviewReason: effectiveReviewReason, evidenceReferences: sanitizedRefs }, occurredAt: deps.clock.now() });
     const row = first<RefundRow>(await tx.execute(sql`select ${RCOLS} from refunds where id = ${id}`))!;
     return { refund: view(row), replay: false };
   });
@@ -220,7 +197,8 @@ export async function rejectRefund(deps: OrdersDeps, admin: RefundAdmin, refundI
 /** Everything that would make execution unsafe or unapproved. Throws REFUND_BLOCKED BEFORE any state change or external call. */
 async function assertExecutable(tx: Tx, deps: OrdersDeps, r: RefundRow, o: OrderRow): Promise<void> {
   if (r.source === "ORDER_PAYMENT") {
-    if (!PAID_LIVE.includes(o.status)) throw new DomainError("REFUND_INVALID", `order is ${o.status}`);
+    const allowedStatuses = r.hold_id ? [...PAID_LIVE, "ON_HOLD"] : PAID_LIVE;
+    if (!allowedStatuses.includes(o.status)) throw new DomainError("REFUND_INVALID", `order is ${o.status}`);
     if (o.settlement_ledger_txn_id === null) throw blocked("the order has no settlement posting to reverse (D10 undecided)");
     const undelivered = (await tx.execute(sql`select count(*)::int c from refund_items where refund_id = ${r.id} and disclosure_state <> 'NOT_DELIVERED'`)).rows[0] as { c: number };
     // Re-check live: an item may have been delivered after the request.
@@ -283,10 +261,20 @@ export async function executeRefund(deps: OrdersDeps, admin: RefundAdmin, refund
   if (outcome === "ACCEPTED" || outcome === "UNKNOWN") {
     try {
       const v = await gw.verifyRefund!({ refundId, gatewayRef: pay.gatewayRef, ...(ref ? { refundRef: ref } : {}) });
-      if (v.status === "REFUNDED") { if (v.amount === Number(r.amount)) { outcome = "CONFIRMED"; confirmed = true; } else outcome = "UNKNOWN"; }
+      if (v.status === "REFUNDED") {
+        const amountOk = v.amount === Number(r.amount);
+        const currencyOk = v.currency === undefined || v.currency === "IRR";
+        const refOk = !ref || !v.refundRef || v.refundRef === ref;
+        if (amountOk && currencyOk && refOk) { outcome = "CONFIRMED"; confirmed = true; ref = ref ?? v.refundRef ?? null; }
+        else outcome = "UNKNOWN";
+      }
       else if (v.status === "FAILED") outcome = "REJECTED";
       else outcome = outcome === "UNKNOWN" && v.status === "UNKNOWN" ? "UNKNOWN" : "ACCEPTED";
-      if (v.status === "REFUNDED" && !confirmed) await auditOnly(deps, "orders.refund.amount_mismatch", refundId, { expected: Number(r.amount), reported: v.amount ?? null });
+      if (v.status === "REFUNDED" && !confirmed) {
+        await auditOnly(deps, "orders.refund.amount_mismatch", refundId, {
+          expected: Number(r.amount), reported: v.amount ?? null, expectedCurrency: "IRR", reportedCurrency: v.currency ?? null, expectedRef: ref, reportedRef: v.refundRef ?? null,
+        });
+      }
     } catch { /* verification unreachable: stay unresolved */ }
   }
 
@@ -315,34 +303,51 @@ export async function executeRefund(deps: OrdersDeps, admin: RefundAdmin, refund
 }
 
 /**
- * Manual investigation for ambiguous (UNKNOWN) gateway refund outcomes (B13).
+ * Manual investigation for ambiguous (UNKNOWN / ACCEPTED) gateway refund outcomes (B13).
  * When an external refund call timed out or returned an ambiguous outcome, an admin investigates
- * with the gateway, records the verified reference and confirmed/rejected status, and drives completion.
+ * with the gateway, records the verified reference and confirmed/rejected status:
+ *  - CONFIRMED (exact amount + currency): drives finalization without making any external gateway call.
+ *  - REJECTED: marks the refund FAILED/REJECTED without blindly re-sending to the gateway.
  */
 export async function recordGatewayRefundInvestigation(
   deps: OrdersDeps,
   admin: RefundAdmin,
   refundId: string,
-  input: { outcome: "CONFIRMED" | "REJECTED"; gatewayRefundRef: string; verifiedAmount: number; note: string }
+  input: { outcome: "CONFIRMED" | "REJECTED"; gatewayRefundRef: string; verifiedAmount: number; verifiedCurrency?: string; note: string }
 ): Promise<RefundExecResult> {
   await admin.authorize("orders.refunds.execute");
   if (input.note.trim().length < 10) throw new DomainError("REFUND_INVALID", "an investigation note of at least 10 characters is required");
-  if (!/^[A-Za-z0-9_-]{3,80}$/.test(input.gatewayRefundRef.trim())) throw new DomainError("REFUND_INVALID", "invalid gatewayRefundRef");
+  const ref = input.gatewayRefundRef.trim();
+  if (!/^[A-Za-z0-9_-]{3,80}$/.test(ref)) throw new DomainError("REFUND_INVALID", "invalid gatewayRefundRef");
+  if (input.verifiedCurrency !== undefined && input.verifiedCurrency !== "IRR") {
+    throw new DomainError("REFUND_INVALID", "verifiedCurrency must be IRR");
+  }
 
-  await withTransaction(deps.db, async (tx) => {
+  const state = await withTransaction(deps.db, async (tx) => {
     const cur = first<RefundRow>(await tx.execute(sql`select ${RCOLS} from refunds where id = ${refundId} for update`));
     if (!cur) throw new DomainError("REFUND_NOT_FOUND", "refund not found");
-    if (cur.status === "COMPLETED") return;
+    if (cur.status === "COMPLETED") return { done: true as const, outcome: cur.external_outcome };
+    if (cur.destination !== "GATEWAY") throw new DomainError("REFUND_INVALID", "manual gateway investigation applies to GATEWAY refunds only");
     if (cur.status !== "PROCESSING" && cur.status !== "FAILED") throw new DomainError("REFUND_INVALID", `refund is ${cur.status}; only PROCESSING or FAILED refunds can be investigated`);
-    if (input.outcome === "CONFIRMED") {
-      if (input.verifiedAmount !== Number(cur.amount)) throw new DomainError("REFUND_INVALID", "verifiedAmount does not match refund amount");
+    if (cur.external_outcome !== "UNKNOWN" && cur.external_outcome !== "ACCEPTED") {
+      throw new DomainError("REFUND_INVALID", `refund external outcome is ${cur.external_outcome}; only UNKNOWN or ACCEPTED outcomes can be manually investigated`);
+    }
+    if (cur.gateway_refund_ref && cur.gateway_refund_ref !== ref) {
+      throw new DomainError("REFUND_INVALID", "gatewayRefundRef does not match the previously recorded gateway refund reference");
+    }
+    if (input.outcome === "CONFIRMED" && input.verifiedAmount !== Number(cur.amount)) {
+      throw new DomainError("REFUND_INVALID", "verifiedAmount does not match refund amount");
     }
     const rejected = input.outcome === "REJECTED";
+    const statusUpdate = rejected ? sql`status = 'FAILED',` : cur.status === "FAILED" ? sql`status = 'PROCESSING',` : sql``;
     await setTransitionContext(tx, { actorId: admin.actor.id, reason: input.note.trim() });
-    await tx.execute(sql`update refunds set external_outcome = ${input.outcome}, gateway_refund_ref = ${input.gatewayRefundRef.trim()}, ${rejected ? sql`status = 'FAILED',` : sql``} updated_at = ${iso(deps.clock.now())}::timestamptz where id = ${refundId}`);
-    await recordAudit(tx, { actor: admin.actor, action: "orders.refund.investigation_recorded", entity: { type: "refund", id: refundId }, metadata: { outcome: input.outcome, ref: input.gatewayRefundRef.trim(), note: input.note.trim() }, occurredAt: deps.clock.now() });
+    await tx.execute(sql`update refunds set external_outcome = ${input.outcome}, gateway_refund_ref = coalesce(gateway_refund_ref, ${ref}), ${statusUpdate} updated_at = ${iso(deps.clock.now())}::timestamptz where id = ${refundId}`);
+    await recordAudit(tx, { actor: admin.actor, action: "orders.refund.investigation_recorded", entity: { type: "refund", id: refundId }, metadata: { outcome: input.outcome, ref, verifiedAmount: input.verifiedAmount, note: input.note.trim() }, occurredAt: deps.clock.now() });
+    return { done: false as const, rejected };
   });
 
+  if (state.done) return { status: "COMPLETED", outcome: state.outcome, replay: true };
+  if (state.rejected) return { status: "FAILED", outcome: "REJECTED", replay: false };
   return executeRefund(deps, admin, refundId);
 }
 

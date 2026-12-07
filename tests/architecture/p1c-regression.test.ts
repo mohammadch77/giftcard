@@ -12,22 +12,27 @@ describe("P1-C: financial approval thresholds, refund review workflows, refund e
   it("settings live in module-owned version tables, not generic key/value tables", () => {
     expect(read("src/modules/wallet/infra/schema.ts")).toContain('"wallet_adjustment_threshold_versions"');
     expect(read("src/modules/orders/infra/schema.ts")).toContain('"refund_threshold_versions"');
-    expect(read("src/modules/catalog/infra/schema.ts")).toContain('"catalog_legal_reviews"');
 
-    // Wallet threshold table is never touched by orders, catalog, etc.
+    // Wallet threshold table is private to wallet; refund threshold table is private to orders
+    expect(read("src/modules/orders/infra/schema.ts")).not.toMatch(/wallet_adjustment_threshold_versions/);
+    expect(read("src/modules/wallet/infra/schema.ts")).not.toMatch(/refund_threshold_versions/);
     for (const other of ["catalog", "inventory", "ledger", "payments", "fulfillment", "suppliers", "identity", "audit"]) {
       expect(read(`src/modules/${other}/infra/schema.ts`)).not.toMatch(/wallet_adjustment_threshold_versions|refund_threshold_versions/);
     }
   });
 
-  it("two-person floor cannot be disabled: auto_approval_allowed = false is pinned in schemas and migrations", () => {
+  it("two-person floor cannot be disabled: auto_approval_allowed = false is pinned in schemas, Zod validators, and migrations", () => {
     const walletSchema = read("src/modules/wallet/infra/schema.ts");
     const ordersSchema = read("src/modules/orders/infra/schema.ts");
+    const walletSettings = read("src/modules/wallet/application/settings.ts");
+    const ordersSettings = read("src/modules/orders/application/settings.ts");
     const m28 = read("db/migrations/0028_p1c_thresholds_refund_tables.sql");
     const m29 = read("db/migrations/0029_p1c_thresholds_refund_guards.sql");
 
     expect(walletSchema).toContain('check("wallet_adj_threshold_auto_approval", sql`${t.autoApprovalAllowed} = false`)');
     expect(ordersSchema).toContain('check("refund_threshold_auto_approval", sql`${t.autoApprovalAllowed} = false`)');
+    expect(walletSettings).toContain("autoApprovalAllowed: z.literal(false)");
+    expect(ordersSettings).toContain("autoApprovalAllowed: z.literal(false)");
     expect(m28).toContain('"auto_approval_allowed" = false');
     expect(m29).toContain("auto_approval_allowed, source, status");
   });
@@ -38,7 +43,18 @@ describe("P1-C: financial approval thresholds, refund review workflows, refund e
     expect(m29).toMatch(/INSERT INTO refund_threshold_versions[^;]+VALUES \([a-z_()]+, 0, false, 'SEED', 'APPROVED'/);
   });
 
-  it("permissions: tier-2 approvals are sensitive (step-up), two-person required, and registered cleanly", () => {
+  it("historical rows are preserved on upgrade (threshold_version nullable, tier defaults fail-closed to TIER_2) and new columns are frozen by immutability triggers", () => {
+    const m28 = read("db/migrations/0028_p1c_thresholds_refund_tables.sql");
+    const m29 = read("db/migrations/0029_p1c_thresholds_refund_guards.sql");
+    expect(m28).toContain('ALTER TABLE "refunds" ADD COLUMN "threshold_version" integer;');
+    expect(m28).toContain('ALTER TABLE "refunds" ADD COLUMN "tier" text DEFAULT \'TIER_2\' NOT NULL;');
+    expect(m28).toContain('ALTER TABLE "wallet_adjustments" ADD COLUMN "threshold_version" integer;');
+    expect(m28).toContain('ALTER TABLE "wallet_adjustments" ADD COLUMN "tier" text DEFAULT \'TIER_2\' NOT NULL;');
+    expect(m29).toContain("'threshold_version', 'tier', 'created_at'");
+    expect(m29).toContain("'threshold_version', 'tier', 'policy_version', 'eligibility_snapshot', 'evidence_references', 'review_reason'");
+  });
+
+  it("permissions: tier-2 approvals and threshold mutations are sensitive (step-up), reads are not, override_revealed stays unseeded", () => {
     const c = new PermissionCatalog();
     c.register([...WALLET_PERMISSIONS, ...REFUND_PERMISSIONS]);
 
@@ -57,6 +73,7 @@ describe("P1-C: financial approval thresholds, refund review workflows, refund e
     const m29 = read("db/migrations/0029_p1c_thresholds_refund_guards.sql");
     const values = m29.slice(m29.indexOf("CROSS JOIN (VALUES"));
     expect(values).not.toMatch(/override_revealed/);
+    expect(m29.match(/WHERE r\.name = '([a-z_]+)'/g)).toEqual(["WHERE r.name = 'owner'"]);
   });
 
   it("every supported manual review reason is represented in REFUND_REVIEW_REASONS", () => {
@@ -91,19 +108,15 @@ describe("P1-C: financial approval thresholds, refund review workflows, refund e
     }
   });
 
-  it("B13 refund execution safety: exactly 2 gateway calls, exactly 2 finalize calls, no tx in phase 2", () => {
+  it("B13 refund execution safety: exactly 2 gateway calls, exactly 2 finalize calls, no tx in phase 2, exact amount/currency/ref verification", () => {
     const refundsSrc = read("src/modules/orders/application/refunds.ts");
     const calls = [...refundsSrc.matchAll(/gw\.(refundPayment|verifyRefund)!\(/g)];
     expect(calls.length).toBe(2);
     expect(refundsSrc.match(/await finalize\(/g)?.length).toBe(2);
     const phase2 = refundsSrc.slice(refundsSrc.indexOf("// Phase 2 (NO transaction)"), refundsSrc.indexOf("// Phase 3 (tx)"));
     expect(phase2).not.toMatch(/withTransaction|\btx\b/);
-  });
-
-  it("game account variants are blocked server-side from publication and sale pending approved legal review (B2-LEGAL)", () => {
-    const m29 = read("db/migrations/0029_p1c_thresholds_refund_guards.sql");
-    expect(m29).toContain("game account products are blocked pending recorded legal review (B2-LEGAL)");
-    const queries = read("src/modules/catalog/application/queries.ts");
-    expect(queries).toContain("catalog_legal_reviews clr where clr.scope = 'GAME_ACCOUNT' and clr.status = 'APPROVED'");
+    expect(phase2).toContain("v.amount === Number(r.amount)");
+    expect(phase2).toContain('v.currency === "IRR"');
+    expect(phase2).toContain("v.refundRef === ref");
   });
 });

@@ -69,9 +69,15 @@ export async function setReservationTtl(c: OrderSettingsAdmin, input: { reservat
 
 export const REFUND_THRESHOLD_BOUNDS = { minFloorRial: 0, maxCeilingRial: 1_000_000_000_000 } as const;
 
+export type RefundApprovalTier = "TIER_1" | "TIER_2";
+
+export function determineRefundTier(amountRial: number, requiresTier2AboveRial: number): RefundApprovalTier {
+  return amountRial > requiresTier2AboveRial ? "TIER_2" : "TIER_1";
+}
+
 const refundThresholdSchema = z.strictObject({
   requiresTier2AboveRial: z.number().int().min(REFUND_THRESHOLD_BOUNDS.minFloorRial).max(REFUND_THRESHOLD_BOUNDS.maxCeilingRial).multipleOf(10),
-  autoApprovalAllowed: z.literal(false).default(false),
+  autoApprovalAllowed: z.literal(false),
 });
 export type RefundThresholdValues = z.infer<typeof refundThresholdSchema>;
 export type RefundThresholds = SettingVersion<RefundThresholdValues>;
@@ -96,10 +102,11 @@ export async function getRefundThresholdsAdmin(c: Pick<OrderSettingsAdmin, "db" 
 const REFUND_THRESHOLD_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('refund_threshold_versions', 0))`;
 
 /** Request new refund approval thresholds (does NOT change anything until a DIFFERENT administrator approves). */
-export async function requestRefundThresholdChange(c: OrderSettingsAdmin, input: { requiresTier2AboveRial: number; reason: string }): Promise<{ requestId: string; baseVersion: number }> {
+export async function requestRefundThresholdChange(c: OrderSettingsAdmin, input: { requiresTier2AboveRial: number; autoApprovalAllowed?: false; reason: string }): Promise<{ requestId: string; baseVersion: number }> {
   await c.authorize("orders.settings.thresholds.request");
-  const values = parseSetting(refundThresholdSchema, { requiresTier2AboveRial: input.requiresTier2AboveRial, autoApprovalAllowed: false });
-  const reason = requireReason(input.reason);
+  const { reason: rawReason, ...rest } = input as Record<string, unknown>;
+  const values = parseSetting(refundThresholdSchema, { autoApprovalAllowed: false, ...rest });
+  const reason = requireReason(rawReason);
   return withTransaction(c.db, async (tx) => {
     await tx.execute(REFUND_THRESHOLD_LOCK);
     const cur = await getRefundThresholds(tx);

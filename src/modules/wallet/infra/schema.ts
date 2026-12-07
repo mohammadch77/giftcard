@@ -49,8 +49,9 @@ export const walletAdjustments = pgTable(
     amount: rialAmount("amount").notNull(),
     reason: text("reason").notNull(),
     status: text("status").notNull().default("REQUESTED"),
-    thresholdVersion: integer("threshold_version").notNull(),
-    tier: text("tier").notNull(),
+    /** P1-C: active wallet_adjustment_threshold_versions.approved_seq at request time (NULL only for rows predating P1-C). Immutable. */
+    thresholdVersion: integer("threshold_version"),
+    tier: text("tier").notNull().default("TIER_2"),
     requestedBy: text("requested_by").notNull(),
     decidedBy: text("decided_by"),
     decisionReason: text("decision_reason"),
@@ -61,6 +62,7 @@ export const walletAdjustments = pgTable(
   (t) => [
     check("wallet_adjustments_direction", sql`${t.direction} in ('CREDIT','DEBIT')`),
     check("wallet_adjustments_status", sql`${t.status} in ('REQUESTED','COMPLETED','REJECTED')`),
+    check("wallet_adjustments_threshold_version", sql`${t.thresholdVersion} is null or ${t.thresholdVersion} >= 1`),
     check("wallet_adjustments_tier", sql`${t.tier} in ('TIER_1','TIER_2')`),
     check("wallet_adjustments_amount", sql`${t.amount} > 0`),
     check("wallet_adjustments_reason", sql`char_length(btrim(${t.reason})) >= 10`),

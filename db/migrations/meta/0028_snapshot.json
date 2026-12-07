@@ -1,5 +1,5 @@
 {
-  "id": "ad587a09-a9af-4aa3-8c95-05aa2662a5c8",
+  "id": "38342e0f-4092-4569-bed9-b3228764bde3",
   "prevId": "d137655b-552c-4287-a868-0b07746d68cd",
   "version": "7",
   "dialect": "postgresql",
@@ -813,106 +813,6 @@
         "brands_status": {
           "name": "brands_status",
           "value": "\"brands\".\"status\" in ('ACTIVE','ARCHIVED')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.catalog_legal_reviews": {
-      "name": "catalog_legal_reviews",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reviewed_by": {
-          "name": "reviewed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "catalog_legal_reviews_scope_idx": {
-          "name": "catalog_legal_reviews_scope_idx",
-          "columns": [
-            {
-              "expression": "scope",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "catalog_legal_reviews_scope": {
-          "name": "catalog_legal_reviews_scope",
-          "value": "\"catalog_legal_reviews\".\"scope\" in ('GAME_ACCOUNT')"
-        },
-        "catalog_legal_reviews_status": {
-          "name": "catalog_legal_reviews_status",
-          "value": "\"catalog_legal_reviews\".\"status\" in ('PENDING','APPROVED','REJECTED')"
-        },
-        "catalog_legal_reviews_ref": {
-          "name": "catalog_legal_reviews_ref",
-          "value": "char_length(btrim(\"catalog_legal_reviews\".\"reference\")) >= 3"
-        },
-        "catalog_legal_reviews_decision": {
-          "name": "catalog_legal_reviews_decision",
-          "value": "(\"catalog_legal_reviews\".\"status\" = 'PENDING' and \"catalog_legal_reviews\".\"reviewed_by\" is null and \"catalog_legal_reviews\".\"decided_at\" is null)\n        or (\"catalog_legal_reviews\".\"status\" in ('APPROVED','REJECTED') and \"catalog_legal_reviews\".\"reviewed_by\" is not null and \"catalog_legal_reviews\".\"decided_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -7115,13 +7015,14 @@
           "name": "threshold_version",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "tier": {
           "name": "tier",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'TIER_2'"
         },
         "policy_version": {
           "name": "policy_version",
@@ -7319,6 +7220,10 @@
         "refunds_destination": {
           "name": "refunds_destination",
           "value": "\"refunds\".\"destination\" in ('WALLET','GATEWAY')"
+        },
+        "refunds_threshold_version": {
+          "name": "refunds_threshold_version",
+          "value": "\"refunds\".\"threshold_version\" is null or \"refunds\".\"threshold_version\" >= 1"
         },
         "refunds_tier": {
           "name": "refunds_tier",
@@ -9114,13 +9019,14 @@
           "name": "threshold_version",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "tier": {
           "name": "tier",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'TIER_2'"
         },
         "requested_by": {
           "name": "requested_by",
@@ -9210,6 +9116,10 @@
         "wallet_adjustments_status": {
           "name": "wallet_adjustments_status",
           "value": "\"wallet_adjustments\".\"status\" in ('REQUESTED','COMPLETED','REJECTED')"
+        },
+        "wallet_adjustments_threshold_version": {
+          "name": "wallet_adjustments_threshold_version",
+          "value": "\"wallet_adjustments\".\"threshold_version\" is null or \"wallet_adjustments\".\"threshold_version\" >= 1"
         },
         "wallet_adjustments_tier": {
           "name": "wallet_adjustments_tier",

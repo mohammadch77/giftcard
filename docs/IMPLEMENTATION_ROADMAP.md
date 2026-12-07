@@ -37,12 +37,12 @@ Launch is blocked until every row above is implemented, tested and reviewed — 
 ## Remaining implementation work from the 2026-11-11 consolidation (assignment only; each step still needs its own authorisation)
 | Work | Phase | Status |
 |---|---|---|
-| Admin Settings (module-owned typed settings + unified UI): **B3 TTL and B5 limits incl. daily — IMPLEMENTED in P1-A**; still pending: B10 thresholds, retention (non-financial), notification channels/templates, provider activation/priority, worker monitoring, protected role management | Phase 3 (module settings + audit/approval) → Phase 4 (unified UI) | FOUNDATION + B3 + B5 DONE (P1-A); rest IMPLEMENTATION_PENDING |
+| Admin Settings (module-owned typed settings + unified UI): **B3 TTL and B5 limits incl. daily — IMPLEMENTED in P1-A; B10 financial approval thresholds foundation — IMPLEMENTED in P1-C**; still pending: approved B10 production amounts, retention (non-financial), notification channels/templates, provider activation/priority, worker monitoring, protected role management | Phase 3 (module settings + audit/approval) → Phase 4 (unified UI) | FOUNDATION + B3 + B5 + B10 DONE; rest IMPLEMENTATION_PENDING |
 | D10 `OrderPaymentPostingPolicy` (`CUSTOMER_PREPAYMENTS`, revenue-on-delivery, supplier COGS, refund reversals) | Phase 3, after accountant validation | EXTERNAL_VALIDATION_REQUIRED |
 | Notifications (B7: ready-notices only, no secrets), SMS primary + fallback (X2) | Phase 3 | IMPLEMENTATION_PENDING |
 | Workers/schedulers (ORD-1, OPS-3 daily reconciliation, refund retries) and worker health view | Phase 3 (jobs) → Phase 4 (view) | IMPLEMENTATION_PENDING |
-| Catalog extensions (B1 games/platforms, B2 attribute schema, C-2 tightening + protected method change), OPS-2 code expiry — **IMPLEMENTED in P1-B**; open: C-2b mapping of DIGITAL_SERVICE/OTHER, B2 legal/ToS, OPS-2 follow-ups, scheduling of the expiry sweeper | Phase 3 | DONE (P1-B) — owner/legal inputs outstanding |
-| B12 order-time policy snapshot — **IMPLEMENTED in P1-A**; defect/duplicate-payment review flows (P1-C) and the final policy after legal review still pending | Phase 3 | EXTERNAL_VALIDATION_REQUIRED |
+| Catalog extensions (B1 games/platforms, B2 attribute schema, C-2 tightening + protected method change), OPS-2 code expiry — **IMPLEMENTED in P1-B**; P1-B decisions finalized in DECISIONS seventeenth review (`B2-STOCK`, `C-2c` sellability, `B2-LEGAL` gate, `OPS-2a`/`OPS-2b` approved, pending dedicated catalog/inventory follow-up) | Phase 3 | DONE (P1-B) — finalized follow-ups & owner/legal inputs outstanding |
+| B12 order-time policy snapshot (**IMPLEMENTED in P1-A**) + manual review workflows, evidence references, hold refunds & B13 execution safety/investigation (**IMPLEMENTED in P1-C**); final policy after legal review still pending (`temporary-0` non-final) | Phase 3 | IMPLEMENTED (P1-A + P1-C); legal terms EXTERNAL_VALIDATION_REQUIRED |
 | Real gateway, SMS, supplier adapters; production KMS KeyProvider; RET-1 periods | when X1/X2/X3/D8/legal inputs exist | PRODUCTION_BLOCKER |
 
 ## Cross-cutting rules

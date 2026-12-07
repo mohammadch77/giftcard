@@ -23,11 +23,11 @@ export { approveRefund, executeRefund, getRefund, listRefunds, loadPolicy, recor
 export type { RefundAdmin, RefundExecResult, RefundRequester, RefundView } from "./application/refunds";
 export { ALL_JOBS, listFindings, runChecks, runReconciliation } from "./application/reconciliation";
 export type { ReconFinding, ReconJob, ReconOptions } from "./application/reconciliation";
-export { evaluateRefundPolicy } from "./domain/refund-policy";
+export { classifyRefundDecision, defaultReviewReasonForHold, evaluateRefundPolicy, sanitizeEvidenceReferences } from "./domain/refund-policy";
 export { assertCheckoutConfigured } from "./application/core";
 export { orderVariantUsage } from "./application/usage";
-export { REFUND_THRESHOLD_BOUNDS, RESERVATION_TTL_BOUNDS, decideRefundThresholdChange, getOrderSettings, getOrderSettingsAdmin, getRefundThresholds, getRefundThresholdsAdmin, requestRefundThresholdChange, setReservationTtl } from "./application/settings";
-export type { OrderSettingValues, OrderSettings, OrderSettingsAdmin, RefundThresholdValues, RefundThresholds } from "./application/settings";
+export { REFUND_THRESHOLD_BOUNDS, RESERVATION_TTL_BOUNDS, decideRefundThresholdChange, determineRefundTier, getOrderSettings, getOrderSettingsAdmin, getRefundThresholds, getRefundThresholdsAdmin, requestRefundThresholdChange, setReservationTtl } from "./application/settings";
+export type { OrderSettingValues, OrderSettings, OrderSettingsAdmin, RefundApprovalTier, RefundThresholdValues, RefundThresholds } from "./application/settings";
 export type { OrdersDeps } from "./application/core";
 export { unitRef } from "./application/core";
 export { NullOrderPostingPolicy, ORDER_PERMISSIONS, PAID_STATUSES, REFUND_PERMISSIONS, REFUND_REVIEW_REASONS } from "./domain/types";

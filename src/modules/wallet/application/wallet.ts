@@ -13,7 +13,8 @@ import { uuidv7 } from "@/platform/ids";
 import { rial, rialPrice } from "@/platform/money";
 import type { PaymentGateway } from "@/platform/payment-gateway";
 import { setTransitionContext } from "@/platform/transitions";
-import { dailyTopUpTotal, getAdjustmentThresholds, getTopUpLimits } from "./settings";
+import { dailyTopUpTotal, determineAdjustmentTier, getAdjustmentThresholds, getTopUpLimits } from "./settings";
+import type { ApprovalTier } from "./settings";
 
 const SYSTEM: AuditActor = { type: "SYSTEM", id: "system:wallet" };
 const iso = (d: Date) => d.toISOString();
@@ -129,7 +130,7 @@ export async function getWalletBalanceAdmin(c: WalletAdminContext, userId: strin
   return getWalletBalance(c.db, userId);
 }
 
-export async function requestAdjustment(c: WalletAdminContext, i: { userId: string; direction: "CREDIT" | "DEBIT"; amount: number; reason: string }): Promise<{ adjustmentId: string }> {
+export async function requestAdjustment(c: WalletAdminContext, i: { userId: string; direction: "CREDIT" | "DEBIT"; amount: number; reason: string }): Promise<{ adjustmentId: string; thresholdVersion: number; tier: ApprovalTier }> {
   await c.authorize("wallet.adjust.request");
   if (!USER_REF.test(i.userId) || (i.direction !== "CREDIT" && i.direction !== "DEBIT")) throw new DomainError("WALLET_INVALID", "invalid adjustment");
   const amount = rial(i.amount);
@@ -137,12 +138,12 @@ export async function requestAdjustment(c: WalletAdminContext, i: { userId: stri
   if (i.reason.trim().length < 10) throw new DomainError("WALLET_INVALID", "a reason of at least 10 characters is required");
   return withTransaction(c.db, async (tx) => {
     const thresholds = await getAdjustmentThresholds(tx);
-    const tier = amount > thresholds.values.requiresTier2AboveRial ? "TIER_2" : "TIER_1";
+    const tier = determineAdjustmentTier(amount, thresholds.values.requiresTier2AboveRial);
     const id = uuidv7(c.clock);
     await setTransitionContext(tx, { actorId: c.actor.id, reason: "adjustment requested" });
     await tx.execute(sql`insert into wallet_adjustments (id, user_ref, direction, amount, reason, status, threshold_version, tier, requested_by, created_at) values (${id}, ${i.userId}, ${i.direction}, ${amount}, ${i.reason.trim()}, 'REQUESTED', ${thresholds.version}, ${tier}, ${c.actor.id}, ${iso(c.clock.now())}::timestamptz)`);
     await recordAudit(tx, { actor: c.actor, action: "wallet.adjustment.requested", entity: { type: "wallet_adjustment", id }, metadata: { direction: i.direction, amount, reason: i.reason.trim(), thresholdVersion: thresholds.version, tier }, occurredAt: c.clock.now() });
-    return { adjustmentId: id };
+    return { adjustmentId: id, thresholdVersion: thresholds.version, tier };
   });
 }
 

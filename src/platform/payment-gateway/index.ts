@@ -35,7 +35,7 @@ export interface GatewayCapabilities { refund: boolean; refundIdempotent: boolea
 export interface GatewayRefundRequest { refundId: string; gatewayRef: string; /** Integer Rial. */ amount: number }
 export type GatewayRefundResult = { status: "ACCEPTED"; refundRef?: string } | { status: "REJECTED" };
 export interface GatewayRefundVerifyRequest { refundId: string; gatewayRef: string; refundRef?: string }
-export type GatewayRefundVerifyReply = { status: "REFUNDED" | "PENDING" | "FAILED" | "UNKNOWN"; amount?: number };
+export type GatewayRefundVerifyReply = { status: "REFUNDED" | "PENDING" | "FAILED" | "UNKNOWN"; amount?: number; currency?: string; refundRef?: string };
 
 export interface PaymentGateway {
   /** Stable key stored in payments.gateway (e.g. 'test'). */

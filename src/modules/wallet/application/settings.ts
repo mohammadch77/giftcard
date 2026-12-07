@@ -123,9 +123,15 @@ export async function tehranDayWindow(db: Database | Tx, now: Date): Promise<{ s
 
 export const WALLET_ADJUSTMENT_THRESHOLD_BOUNDS = { minFloorRial: 0, maxCeilingRial: 1_000_000_000_000 } as const;
 
+export type ApprovalTier = "TIER_1" | "TIER_2";
+
+export function determineAdjustmentTier(amountRial: number, requiresTier2AboveRial: number): ApprovalTier {
+  return amountRial > requiresTier2AboveRial ? "TIER_2" : "TIER_1";
+}
+
 const adjustmentThresholdsSchema = z.strictObject({
   requiresTier2AboveRial: z.number().int().min(WALLET_ADJUSTMENT_THRESHOLD_BOUNDS.minFloorRial).max(WALLET_ADJUSTMENT_THRESHOLD_BOUNDS.maxCeilingRial).multipleOf(10),
-  autoApprovalAllowed: z.literal(false).default(false),
+  autoApprovalAllowed: z.literal(false),
 });
 export type AdjustmentThresholdValues = z.infer<typeof adjustmentThresholdsSchema>;
 export type AdjustmentThresholds = SettingVersion<AdjustmentThresholdValues>;
@@ -150,10 +156,11 @@ export async function getAdjustmentThresholdsAdmin(c: Pick<WalletSettingsAdmin, 
 const ADJ_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('wallet_adjustment_threshold_versions', 0))`;
 
 /** Request new adjustment thresholds (does NOT change anything until a DIFFERENT administrator approves). */
-export async function requestAdjustmentThresholdChange(c: WalletSettingsAdmin, input: { requiresTier2AboveRial: number; reason: string }): Promise<{ requestId: string; baseVersion: number }> {
+export async function requestAdjustmentThresholdChange(c: WalletSettingsAdmin, input: { requiresTier2AboveRial: number; autoApprovalAllowed?: false; reason: string }): Promise<{ requestId: string; baseVersion: number }> {
   await c.authorize("wallet.settings.thresholds.request");
-  const values = parseSetting(adjustmentThresholdsSchema, { requiresTier2AboveRial: input.requiresTier2AboveRial, autoApprovalAllowed: false });
-  const reason = requireReason(input.reason);
+  const { reason: rawReason, ...rest } = input as Record<string, unknown>;
+  const values = parseSetting(adjustmentThresholdsSchema, { autoApprovalAllowed: false, ...rest });
+  const reason = requireReason(rawReason);
   return withTransaction(c.db, async (tx) => {
     await tx.execute(ADJ_LOCK);
     const cur = await getAdjustmentThresholds(tx);

@@ -13,6 +13,8 @@ export class TestPaymentGateway implements PaymentGateway {
   refundMode: "accept" | "reject" | "throw" = "accept";
   refundVerify: GatewayRefundVerifyReply["status"] | "THROW" = "REFUNDED";
   refundVerifyAmount: number | undefined;
+  refundVerifyCurrency: string | undefined;
+  refundVerifyRef: string | undefined;
   readonly refundCalls: GatewayRefundRequest[] = [];
   refundVerifyCalls = 0;
   readonly created: GatewayCreateRequest[] = [];
@@ -57,6 +59,11 @@ export class TestPaymentGateway implements PaymentGateway {
     this.refundVerifyCalls++;
     if (this.refundVerify === "THROW") throw new Error("simulated verify timeout");
     const amount = this.refundVerifyAmount ?? this.refundCalls.find((c) => c.refundId === req.refundId)?.amount;
-    return { status: this.refundVerify, ...(amount !== undefined ? { amount } : {}) };
+    return {
+      status: this.refundVerify,
+      ...(amount !== undefined ? { amount } : {}),
+      ...(this.refundVerifyCurrency !== undefined ? { currency: this.refundVerifyCurrency } : {}),
+      ...(this.refundVerifyRef !== undefined ? { refundRef: this.refundVerifyRef } : {}),
+    };
   }
 }
