@@ -16,7 +16,7 @@ import {
   verifyIntegrity,
   walletTopUp,
 } from "@/modules/ledger";
-import { approveRefund, checkout, confirmGatewayPayment, executeRefund, loadOrderPostingPolicy, requestRefund } from "@/modules/orders";
+import { approveRefund, checkout, confirmGatewayPayment, executeRefund, loadOrderPostingPolicy, payOrderWithWallet, requestRefund } from "@/modules/orders";
 import { withTransaction } from "@/platform/db";
 import { rial } from "@/platform/money";
 import { pgCode } from "../helpers/db";
@@ -133,9 +133,10 @@ describe("P1-D (D10): fail-closed accounting policy gate & Mode-B lifecycle", ()
     const revBefore = await getBalance(f.app.db, systemAccount("SALES_REVENUE"));
     const cogsBefore = await getBalance(f.app.db, systemAccount("COGS"));
 
-    // 1. Wallet checkout -> books CUSTOMER_PREPAYMENTS liability, NOT SALES_REVENUE
+    // 1. Wallet checkout + pay -> books CUSTOMER_PREPAYMENTS liability, NOT SALES_REVENUE
     const wOrder = await checkout(ordersDeps(f, { policy }), { userId: u, paymentMethod: "WALLET", idempotencyKey: uniqKey(), lines: [{ variantId, quantity: 1 }] });
-    expect(wOrder.status).toBe("COMPLETED");
+    await payOrderWithWallet(ordersDeps(f, { policy }), { userId: u, orderId: wOrder.orderId });
+    expect((await f.t.pool.query("select status from orders where id = $1", [wOrder.orderId])).rows[0].status).toBe("COMPLETED");
     expect(await getBalance(f.app.db, systemAccount("CUSTOMER_PREPAYMENTS"))).toBe(prepayBefore + wOrder.total);
     expect(await getBalance(f.app.db, systemAccount("SALES_REVENUE"))).toBe(revBefore);
 
@@ -169,6 +170,7 @@ describe("P1-D (D10): fail-closed accounting policy gate & Mode-B lifecycle", ()
     const manualVar = await sellableVariant(f, "MANUAL");
     await adjustStock(invCtx(f), manualVar, 2, "manual stock for D10 refund test");
     const mOrder = await checkout(ordersDeps(f, { policy }), { userId: u, paymentMethod: "WALLET", idempotencyKey: uniqKey(), lines: [{ variantId: manualVar, quantity: 1 }] });
+    await payOrderWithWallet(ordersDeps(f, { policy }), { userId: u, orderId: mOrder.orderId });
     expect(await getBalance(f.app.db, systemAccount("CUSTOMER_PREPAYMENTS"))).toBe(prepayBefore + gOrder.total + mOrder.total);
 
     const reqAdmin = adminOf(f, "admin-req");
