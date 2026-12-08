@@ -1,0 +1,31 @@
+[Unit]
+Description=GameVault Next.js Standalone Web Server
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=giftcard
+Group=giftcard
+WorkingDirectory=/opt/giftcard/current
+EnvironmentFile=/etc/giftcard/env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/node /opt/giftcard/current/.next/standalone/server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Systemd process hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/giftcard/current/.next/cache
+CapabilityBoundingSet=
+LockPersonality=true
+RestrictRealtime=true
+
+[Install]
+WantedBy=multi-user.target

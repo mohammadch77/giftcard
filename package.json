@@ -19,6 +19,8 @@
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "db:drift": "tsx scripts/check-drift.ts",
     "identity:bootstrap-owner": "tsx --env-file-if-exists=.env scripts/bootstrap-owner.ts",
+    "ops:verify-prod": "tsx --env-file-if-exists=.env scripts/verify-prod-readiness.ts",
+    "ops:smoke": "tsx scripts/smoke-test.ts",
     "test": "npm run test:unit && npm run test:db && npm run test:concurrency",
     "test:unit": "vitest run --project unit",
     "test:db": "vitest run --project db",

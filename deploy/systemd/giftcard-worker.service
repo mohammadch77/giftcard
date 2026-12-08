@@ -1,0 +1,28 @@
+[Unit]
+Description=GameVault PostgreSQL-Backed Operational Worker (ORD-1 / Outbox)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=giftcard
+Group=giftcard
+WorkingDirectory=/opt/giftcard/current
+EnvironmentFile=/etc/giftcard/env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm run worker
+Restart=always
+RestartSec=5
+TimeoutStopSec=45
+
+# Systemd process hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+LockPersonality=true
+RestrictRealtime=true
+
+[Install]
+WantedBy=multi-user.target
