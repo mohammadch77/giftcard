@@ -218,11 +218,14 @@ describe("OPS-2a & OPS-2b: trusted expiry visibility and non-destructive replace
     f.gateway.script(o.gatewayRef, { status: "PAID", amount: o.total });
     await confirmGatewayPayment(ordersDeps(f), { gatewayRef: o.gatewayRef, eventKey: "ev-ops2a" });
 
-    const itemRefs = (await f.t.pool.query("select id from order_items where order_id = $1 order by line_no", [o.orderId])).rows.map((r) => `${r.id}#1`);
+    const itemRows = (await f.t.pool.query("select id, variant_id from order_items where order_id = $1", [o.orderId])).rows as { id: string; variant_id: string }[];
+    const refWith = `${itemRows.find((r) => r.variant_id === vWith.id)!.id}#1`;
+    const refWithout = `${itemRows.find((r) => r.variant_id === vWithout.id)!.id}#1`;
+    const itemRefs = [refWith, refWithout];
     const list = await listDeliveriesForUser(f.app.db, customer, itemRefs);
     expect(list).toHaveLength(2);
-    const dWith = list.find((d) => d.orderItemRef === itemRefs[0])!;
-    const dWithout = list.find((d) => d.orderItemRef === itemRefs[1])!;
+    const dWith = list.find((d) => d.orderItemRef === refWith)!;
+    const dWithout = list.find((d) => d.orderItemRef === refWithout)!;
     expect(dWith.expiresAt?.toISOString()).toBe(trustedExpiry.toISOString());
     expect(dWithout.expiresAt).toBeNull();
 

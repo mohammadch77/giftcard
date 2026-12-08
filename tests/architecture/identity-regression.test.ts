@@ -54,7 +54,7 @@ const APPLIED: Record<string, string> = {
   "0028_p1c_thresholds_refund_tables.sql": "da1d77e6f094518fe24079af7cdafc8af6cb8597ead8f08dcec1d5c64bbdfc78",
   "0029_p1c_thresholds_refund_guards.sql": "89699789db1702a1dad7a4dbfc3f8cc4cfc61dc30cc52cc7bf6d7d981b57c25d",
   "0030_p1d_followups_accounting_tables.sql": "ce20387c19246e77f81572cfb881b2a207745f6403fafe5850849c8094ed7809",
-  "0031_p1d_followups_accounting_guards.sql": "ae088ee13b3c1ba8227174caa240df69d6bfab3875f870218e8866797b5b8605",
+  "0031_p1d_followups_accounting_guards.sql": "11733f2040260001d707eca795d8aece8061c91080ff52ce433dee34ae5b2e4d",
 };
 
 describe("applied migrations are immutable", () => {

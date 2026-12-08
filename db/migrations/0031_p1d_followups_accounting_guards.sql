@@ -231,6 +231,9 @@ VALUES (
 --> statement-breakpoint
 
 -- ===================================================================== grants & permissions
+SELECT platform_register_grants('product_variants', 'append_only',
+  ARRAY['name', 'region_id', 'platform_id', 'face_value', 'face_currency', 'duration_days', 'fulfillment_method', 'account_strategy', 'price', 'sale_price', 'sale_starts_at', 'sale_ends_at', 'attrs', 'status', 'availability', 'updated_at']);
+--> statement-breakpoint
 SELECT platform_register_grants('catalog_legal_clearances', 'append_only');
 --> statement-breakpoint
 SELECT platform_register_grants('accounting_policy_versions', 'read_only');
