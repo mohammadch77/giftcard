@@ -168,11 +168,15 @@ describe("C-2c: published incompatible variants blocked from new sales without r
       await c.query("select set_config('app.actor_id', 'legacy-seed', true), set_config('app.reason', 'grandfathered published variant', true)");
       await c.query("insert into product_type_fulfillment (product_type, method) values ('GIFT_CARD', 'MANUAL')");
       await c.query(
-        "insert into product_variants (id, product_id, sku, name, fulfillment_method, price, status, availability, created_at, updated_at) values ($1, $2, $3, 'Legacy Published', 'MANUAL', 1000000, 'PUBLISHED', 'AVAILABLE', now(), now())",
+        "insert into product_variants (id, product_id, sku, name, fulfillment_method, price, status, availability, created_at, updated_at) values ($1, $2, $3, 'Legacy Published', 'MANUAL', 1000000, 'DRAFT', 'AVAILABLE', now(), now())",
         [legacyId, gp.id, uniq("C2C")],
       );
+      await c.query("update product_variants set status = 'PUBLISHED' where id = $1", [legacyId]);
       await c.query("delete from product_type_fulfillment where product_type = 'GIFT_CARD' and method = 'MANUAL'");
       await c.query("commit");
+    } catch (e) {
+      await c.query("rollback");
+      throw e;
     } finally {
       c.release();
     }

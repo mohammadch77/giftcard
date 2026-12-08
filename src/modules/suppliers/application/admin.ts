@@ -108,6 +108,35 @@ export async function deactivateRoute(c: SupplierAdminContext, routeId: string, 
   });
 }
 
+export interface SupplierListItem {
+  id: string;
+  key: string;
+  name: string;
+  adapterKey: string;
+  status: string;
+  syncStatus: string | null;
+  lastSyncedAt: Date | null;
+}
+
+/** List suppliers (ACTIVE-only when `activeOnly` is true). Never returns credentials. */
+export async function listSuppliers(db: Database, opts: { activeOnly?: boolean; limit?: number } = {}): Promise<SupplierListItem[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 100, 1), 200);
+  const r = await db.execute(
+    sql`select id, key, name, adapter_key, status, last_sync_status, last_synced_at from suppliers
+         ${opts.activeOnly ? sql`where status = 'ACTIVE'` : sql``}
+         order by key limit ${limit}`,
+  );
+  return (r.rows as { id: string; key: string; name: string; adapter_key: string; status: string; last_sync_status: string | null; last_synced_at: Date | string | null }[]).map((x) => ({
+    id: x.id,
+    key: x.key,
+    name: x.name,
+    adapterKey: x.adapter_key,
+    status: x.status,
+    syncStatus: x.last_sync_status,
+    lastSyncedAt: x.last_synced_at === null ? null : x.last_synced_at instanceof Date ? x.last_synced_at : new Date(x.last_synced_at),
+  }));
+}
+
 export interface RouteView { routeId: string; supplierId: string; supplierKey: string; supplierProductId: string; externalSku: string; priority: number; available: boolean; cost: number }
 
 /** Active routes for a variant in failover order, only for ACTIVE suppliers. Used by fulfillment; costs are facts, not prices. */

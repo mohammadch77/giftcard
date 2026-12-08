@@ -129,16 +129,25 @@ describe("P1-D (D10): fail-closed accounting policy gate & Mode-B lifecycle", ()
     const u = userId();
     await fundWallet(u, 5_000_000);
 
-    const prepayBefore = await getBalance(f.app.db, systemAccount("CUSTOMER_PREPAYMENTS"));
-    const revBefore = await getBalance(f.app.db, systemAccount("SALES_REVENUE"));
-    const cogsBefore = await getBalance(f.app.db, systemAccount("COGS"));
+    const bal = async (spec: Parameters<typeof getBalance>[1]) => {
+      try {
+        return await getBalance(f.app.db, spec);
+      } catch (e) {
+        if ((e as { code?: string }).code === "LEDGER_ACCOUNT_NOT_FOUND") return 0;
+        throw e;
+      }
+    };
+
+    const prepayBefore = await bal(systemAccount("CUSTOMER_PREPAYMENTS"));
+    const revBefore = await bal(systemAccount("SALES_REVENUE"));
+    const cogsBefore = await bal(systemAccount("COGS"));
 
     // 1. Wallet checkout + pay -> books CUSTOMER_PREPAYMENTS liability, NOT SALES_REVENUE
     const wOrder = await checkout(ordersDeps(f, { policy }), { userId: u, paymentMethod: "WALLET", idempotencyKey: uniqKey(), lines: [{ variantId, quantity: 1 }] });
     await payOrderWithWallet(ordersDeps(f, { policy }), { userId: u, orderId: wOrder.orderId });
     expect((await f.t.pool.query("select status from orders where id = $1", [wOrder.orderId])).rows[0].status).toBe("COMPLETED");
-    expect(await getBalance(f.app.db, systemAccount("CUSTOMER_PREPAYMENTS"))).toBe(prepayBefore + wOrder.total);
-    expect(await getBalance(f.app.db, systemAccount("SALES_REVENUE"))).toBe(revBefore);
+    expect(await bal(systemAccount("CUSTOMER_PREPAYMENTS"))).toBe(prepayBefore + wOrder.total);
+    expect(await bal(systemAccount("SALES_REVENUE"))).toBe(revBefore);
 
     // 2. Delivery revenue recognition -> moves CUSTOMER_PREPAYMENTS to SALES_REVENUE (idempotent)
     const wItemRef = `${(await f.t.pool.query("select id from order_items where order_id = $1", [wOrder.orderId])).rows[0].id}#1`;

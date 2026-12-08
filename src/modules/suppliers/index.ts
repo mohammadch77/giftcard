@@ -5,8 +5,8 @@
  * Rules: persist key+state before sending; external calls never inside a transaction; timeout/ambiguity => UNKNOWN, never a blind retry.
  */
 export const MODULE_NAME = "suppliers" as const;
-export { createSupplier, deactivateRoute, getRoutes, getSupplierAdmin, mapVariantToSupplierProduct, setSupplierCredentials, updateSupplier } from "./application/admin";
-export type { RouteView, SupplierAdminContext } from "./application/admin";
+export { createSupplier, deactivateRoute, getRoutes, getSupplierAdmin, listSuppliers, mapVariantToSupplierProduct, setSupplierCredentials, updateSupplier } from "./application/admin";
+export type { RouteView, SupplierAdminContext, SupplierListItem } from "./application/admin";
 export { supplierVariantUsage } from "./application/usage";
 export { syncSupplierProducts } from "./application/sync";
 export type { SyncResult } from "./application/sync";

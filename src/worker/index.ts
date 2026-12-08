@@ -1,31 +1,59 @@
 import { randomBytes } from "node:crypto";
-import { configureLogger, getLogger } from "@/platform/logging";
+import { loadOrderPostingPolicy } from "@/modules/orders";
+import { systemClock } from "@/platform/clock";
+import { createKeyProvider, createPaymentGateway, createSmsProvider, createSupplierAdapters } from "@/platform/composition";
 import { loadEnv } from "@/platform/config";
 import { createDatabase } from "@/platform/db";
-import { runOutboxOnce } from "@/platform/outbox";
-import type { OutboxRegistry } from "@/platform/outbox";
+import { configureLogger, getLogger } from "@/platform/logging";
+import { JOB_SPECS, runDueJobs } from "./jobs";
+import type { WorkerDeps } from "./jobs";
 
 /**
- * Worker process. Phase 2b-1a: the outbox runner is wired, the handler registry is EMPTY
- * (no business events exist yet), so events — if any were enqueued — would be failed with
- * NO_HANDLER and eventually dead-lettered, never silently dropped.
+ * Operational worker process (ORD-1 / OPS-3).
+ * PostgreSQL-backed outbox dispatcher + periodic job runner with FOR UPDATE SKIP LOCKED leases.
+ * No Redis or external scheduler. Safe to run multiple instances concurrently.
  */
-const registry: OutboxRegistry = new Map();
-
 async function main(): Promise<void> {
-  const env = loadEnv(); // throws on invalid configuration
+  const env = loadEnv();
   configureLogger({ level: env.LOG_LEVEL });
   const log = getLogger();
-  const handle = createDatabase(env.DATABASE_URL, 2);
+  const handle = createDatabase(env.DATABASE_URL, 4);
   const workerId = `worker:${process.pid}:${randomBytes(4).toString("hex")}`;
   let stopping = false;
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => (stopping = true));
 
-  log.info("worker started", { workerId, nodeEnv: env.NODE_ENV, handlers: registry.size });
+  const keys = createKeyProvider(env);
+  const sms = createSmsProvider(env);
+  const gateway = createPaymentGateway(env);
+  const adapters = createSupplierAdapters(env);
+
+  log.info("worker started", {
+    workerId,
+    nodeEnv: env.NODE_ENV,
+    jobs: JOB_SPECS.length,
+    gateway: gateway.key,
+    sms: sms.kind,
+  });
+
   try {
     while (!stopping) {
-      const summary = await runOutboxOnce(handle.db, registry, { workerId, batchSize: env.OUTBOX_BATCH_SIZE });
-      if (summary.claimed > 0) log.info("outbox batch", { ...summary });
+      const policy = await loadOrderPostingPolicy(handle.db);
+      const deps: WorkerDeps = {
+        db: handle.db,
+        clock: systemClock,
+        orders: { db: handle.db, clock: systemClock, gateway, policy },
+        suppliers: { clock: systemClock, keys, adapters },
+        sms,
+        outboxBatchSize: env.OUTBOX_BATCH_SIZE,
+      };
+      const outcomes = await runDueJobs(deps, workerId);
+      for (const o of outcomes) {
+        if (o.status === "FAILED") {
+          log.error("worker job failed", { workerId, job: o.jobName, errorCode: o.errorCode });
+        } else if (o.status === "SUCCEEDED" && o.processedCount > 0) {
+          log.info("worker job completed", { workerId, job: o.jobName, processed: o.processedCount });
+        }
+      }
       await new Promise((resolve) => setTimeout(resolve, env.OUTBOX_POLL_INTERVAL_MS));
     }
   } finally {

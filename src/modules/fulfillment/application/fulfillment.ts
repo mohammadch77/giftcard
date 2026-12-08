@@ -62,13 +62,15 @@ export async function createTasks(tx: Tx, clock: Clock, input: { orderRef: strin
 
 async function completeTask(tx: Tx, clock: Clock, taskId: string, actor: string, detail: string): Promise<void> {
   const now = clock.now();
-  const t = first<{ status: TaskStatus; order_item_ref: string }>(await tx.execute(sql`select status, order_item_ref from fulfillment_tasks where id = ${taskId} for update`))!;
+  const t = first<{ status: TaskStatus; order_item_ref: string; order_ref: string; user_ref: string }>(
+    await tx.execute(sql`select status, order_item_ref, order_ref, user_ref from fulfillment_tasks where id = ${taskId} for update`),
+  )!;
   if (t.status === "COMPLETED") return;
   if (t.status === "PENDING") await tx.execute(sql`update fulfillment_tasks set status = 'PROCESSING', updated_at = ${iso(now)}::timestamptz where id = ${taskId}`);
   if (t.status === "FAILED") await tx.execute(sql`update fulfillment_tasks set status = 'PROCESSING', updated_at = ${iso(now)}::timestamptz where id = ${taskId}`);
   await tx.execute(sql`update fulfillment_tasks set status = 'COMPLETED', completed_at = ${iso(now)}::timestamptz, last_error = null, updated_at = ${iso(now)}::timestamptz where id = ${taskId}`);
   await event(tx, taskId, "DELIVERED", actor, now, detail);
-  await enqueueOutbox(tx, { eventType: "fulfillment.delivered", aggregateType: "order_item", aggregateId: t.order_item_ref, payload: { taskId, orderItemRef: t.order_item_ref } }, clock);
+  await enqueueOutbox(tx, { eventType: "fulfillment.delivered", aggregateType: "order_item", aggregateId: t.order_item_ref, payload: { taskId, orderItemRef: t.order_item_ref, orderRef: t.order_ref, userRef: t.user_ref } }, clock);
   await recordAudit(tx, { actor: actor.startsWith("system:") ? SYSTEM : { type: "ADMIN", id: actor }, action: "fulfillment.task.completed", entity: { type: "fulfillment_task", id: taskId }, metadata: { via: detail }, occurredAt: now });
 }
 

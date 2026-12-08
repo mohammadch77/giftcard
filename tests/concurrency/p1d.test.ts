@@ -59,9 +59,18 @@ describe("P1-D concurrency: idempotent D10 postings & single-replacement OPS-2b 
     const orderItemRef = `${crypto.randomUUID()}#1`;
     const supplierOrderId = crypto.randomUUID();
 
-    const prepayBefore = await getBalance(f.app.db, systemAccount("CUSTOMER_PREPAYMENTS"));
-    const revBefore = await getBalance(f.app.db, systemAccount("SALES_REVENUE"));
-    const cogsBefore = await getBalance(f.app.db, systemAccount("COGS"));
+    const bal = async (spec: Parameters<typeof getBalance>[1]) => {
+      try {
+        return await getBalance(f.app.db, spec);
+      } catch (e) {
+        if ((e as { code?: string }).code === "LEDGER_ACCOUNT_NOT_FOUND") return 0;
+        throw e;
+      }
+    };
+
+    const prepayBefore = await bal(systemAccount("CUSTOMER_PREPAYMENTS"));
+    const revBefore = await bal(systemAccount("SALES_REVENUE"));
+    const cogsBefore = await bal(systemAccount("COGS"));
 
     const prepays = await Promise.all(
       Array.from({ length: 8 }, () =>

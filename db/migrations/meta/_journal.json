@@ -225,6 +225,20 @@
       "when": 1796719233620,
       "tag": "0031_p1d_followups_accounting_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796727940404,
+      "tag": "0032_phase2_ops_notifications_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796728367188,
+      "tag": "0033_phase2_ops_notifications_guards",
+      "breakpoints": true
     }
   ]
 }

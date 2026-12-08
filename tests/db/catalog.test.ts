@@ -219,7 +219,7 @@ describe("audit and reads", () => {
       expect(new Set([...p1.items, ...p2.items].map((x) => x.variantId)).size).toBe(4);
       expect((await listPublished(g.app.db, { categorySlug: "cards", type: "GIFT_CARD" })).items).toHaveLength(6);
       expect(JSON.stringify(all)).not.toMatch(/cost|supplier|secret|internal|password/i);
-      expect(Object.keys(all.items[0]!).sort()).toEqual(["accountAttributes", "attrs", "availability", "brand", "durationDays", "faceCurrency", "faceValue", "fulfillmentMethod", "game", "name", "platform", "productId", "productName", "productSlug", "productType", "regionCode", "sellable", "sku", "variantId"]);
+      expect(Object.keys(all.items[0]!).sort()).toEqual(["accountAttributes", "accountStrategy", "attrs", "availability", "brand", "durationDays", "faceCurrency", "faceValue", "fulfillmentMethod", "game", "name", "platform", "productId", "productName", "productSlug", "productType", "regionCode", "sellable", "sku", "variantId"]);
       expect(await getVariantSnapshot(g.app.db, "not-a-uuid")).toBeNull();
       await expect(listPublished(g.app.db, { after: "x" })).rejects.toMatchObject({ code: "CATALOG_INVALID" });
     } finally {

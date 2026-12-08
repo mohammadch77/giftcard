@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CATALOG_PERMISSIONS } from "@/modules/catalog";
 import { INVENTORY_PERMISSIONS } from "@/modules/inventory";
 import { FULFILLMENT_PERMISSIONS } from "@/modules/fulfillment";
+import { NOTIFICATION_PERMISSIONS } from "@/modules/notifications";
 import { PAYMENT_PERMISSIONS } from "@/modules/payments";
 import { ORDER_PERMISSIONS, REFUND_PERMISSIONS } from "@/modules/orders";
 import { SUPPLIER_PERMISSIONS } from "@/modules/suppliers";
@@ -65,7 +66,7 @@ describe("first-owner bootstrap (operator script path)", () => {
     // Later modules seed their own permissions for `owner` in their migrations (catalog 0013, inventory 0015, payments/wallet 0017, suppliers/fulfillment 0019, orders 0021, refunds 0023); nothing else changes.
     // `orders.refunds.override_revealed` is registered in code but deliberately seeded to NO role.
     // `fulfillment.codes.reveal` is registered in code but deliberately seeded to NO role.
-    const extra: Record<string, string[]> = { owner: [...CATALOG_PERMISSIONS, ...INVENTORY_PERMISSIONS, ...PAYMENT_PERMISSIONS, ...WALLET_PERMISSIONS, ...SUPPLIER_PERMISSIONS, ...ORDER_PERMISSIONS, ...REFUND_PERMISSIONS.filter((p) => p.key !== "orders.refunds.override_revealed"), ...FULFILLMENT_PERMISSIONS.filter((p) => p.key !== "fulfillment.codes.reveal")].map((p) => p.key) };
+    const extra: Record<string, string[]> = { owner: [...CATALOG_PERMISSIONS, ...INVENTORY_PERMISSIONS, ...NOTIFICATION_PERMISSIONS, ...PAYMENT_PERMISSIONS, ...WALLET_PERMISSIONS, ...SUPPLIER_PERMISSIONS, ...ORDER_PERMISSIONS, ...REFUND_PERMISSIONS.filter((p) => p.key !== "orders.refunds.override_revealed"), ...FULFILLMENT_PERMISSIONS.filter((p) => p.key !== "fulfillment.codes.reveal")].map((p) => p.key) };
     for (const [name, def] of Object.entries(SYSTEM_ROLES)) expect(db[name], name).toEqual([...def.permissions, ...(extra[name] ?? [])].sort());
     expect(Object.keys(db).sort()).toEqual(["owner", "security_admin", "support_agent"]);
     expect(JSON.stringify(db)).not.toMatch(/ledger|\*/);
