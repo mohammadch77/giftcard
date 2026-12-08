@@ -280,6 +280,13 @@ export async function getSoldCodeRef(db: Database | Tx, orderItemRef: string): P
   return r?.id ?? null;
 }
 
+/** OPS-2a: read the supplier-provided expiry date of a sold code (NULL when none was provided; never invented or inferred). */
+export async function getSoldCodeExpiry(db: Database | Tx, codeId: string): Promise<Date | null> {
+  const r = first<{ expires_at: Ts | null }>(await db.execute(sql`select expires_at from digital_codes where id = ${codeId}::uuid`));
+  if (!r || r.expires_at === null) return null;
+  return toDate(r.expires_at);
+}
+
 /** Reservation statuses by id (for reconciliation across modules). */
 export async function getReservationStatuses(db: Database | Tx, ids: readonly string[]): Promise<Map<string, ReservationStatus>> {
   if (ids.length === 0) return new Map();

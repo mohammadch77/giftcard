@@ -7,13 +7,13 @@
 export const MODULE_NAME = "catalog" as const;
 export {
   REQUIRED_USAGE_SOURCES, archiveBrandOrCategory, archiveGameOrPlatform, changeFulfillmentMethod, changePrice, createBrand, createCategory, createGame, createPlatform,
-  createProduct, createRegion, createVariant, getProductAdmin, linkGamePlatform, linkGamePlatformRegion, listIncompatibleVariants, setGameAccountAttributes,
-  setProductStatus, setVariantAvailability, setVariantStatus, updateProduct, updateVariant,
+  createProduct, createRegion, createVariant, getGameAccountClearance, getProductAdmin, linkGamePlatform, linkGamePlatformRegion, listIncompatibleVariants, recordLegalClearance,
+  setGameAccountAttributes, setProductStatus, setVariantAvailability, setVariantStatus, updateProduct, updateVariant,
 } from "./application/admin";
 export type { AdminContext, PriceChange, VariantUsageProbe, VariantUsageReport } from "./application/admin";
 export { getFulfillmentCompatibility, getPriceableVariants, getVariantSnapshot, listPublished } from "./application/queries";
 export type { GameAccountAttributes, ListFilters, PriceableVariant, SnapshotOptions, VariantSnapshot } from "./application/queries";
 export { CATALOG_PERMISSIONS } from "./domain/permissions";
 export type { CatalogPermissionDef } from "./domain/permissions";
-export { FULFILLMENT_COMPATIBILITY, FULFILLMENT_METHODS, PRODUCT_TYPES, PUBLICATION_TRANSITIONS, looksLikeCredentialKey } from "./domain/rules";
-export type { Availability, FulfillmentMethod, ProductType, PublicationStatus } from "./domain/rules";
+export { ACCOUNT_STRATEGIES, FULFILLMENT_COMPATIBILITY, FULFILLMENT_METHODS, METHOD_STRATEGY, PRODUCT_TYPES, PUBLICATION_TRANSITIONS, STRATEGY_METHOD, looksLikeCredentialKey, resolveAccountStrategy } from "./domain/rules";
+export type { AccountStrategy, Availability, FulfillmentMethod, ProductType, PublicationStatus } from "./domain/rules";

@@ -7,18 +7,56 @@ export const PRODUCT_TYPES = ["GIFT_CARD", "GAME_ACCOUNT", "GAME_SUBSCRIPTION", 
 export const FULFILLMENT_METHODS = ["AUTO_CODE", "MANUAL", "SUPPLIER_API"] as const;
 export type ProductType = (typeof PRODUCT_TYPES)[number];
 export type FulfillmentMethod = (typeof FULFILLMENT_METHODS)[number];
+
+/**
+ * B2-STOCK: explicit, validated game-account fulfillment strategies with distinct reservation lifecycles:
+ *  - PRELOADED_INVENTORY (AUTO_CODE): sealed preloaded accounts in inventory, reserved per unit before fulfillment;
+ *  - PER_ORDER_CREATION (MANUAL): counted capacity held at checkout, account created/delivered by admin after purchase;
+ *  - SUPPLIER_PROVISIONING (SUPPLIER_API): no local reservation; provisioned via supplier after purchase.
+ */
+export const ACCOUNT_STRATEGIES = ["PRELOADED_INVENTORY", "PER_ORDER_CREATION", "SUPPLIER_PROVISIONING"] as const;
+export type AccountStrategy = (typeof ACCOUNT_STRATEGIES)[number];
+export const STRATEGY_METHOD: Readonly<Record<AccountStrategy, FulfillmentMethod>> = {
+  PRELOADED_INVENTORY: "AUTO_CODE",
+  PER_ORDER_CREATION: "MANUAL",
+  SUPPLIER_PROVISIONING: "SUPPLIER_API",
+};
+export const METHOD_STRATEGY: Readonly<Record<FulfillmentMethod, AccountStrategy>> = {
+  AUTO_CODE: "PRELOADED_INVENTORY",
+  MANUAL: "PER_ORDER_CREATION",
+  SUPPLIER_API: "SUPPLIER_PROVISIONING",
+};
+
+/** Validate account strategy against product type and fulfillment method. Non-GAME_ACCOUNT must not carry a strategy. */
+export function resolveAccountStrategy(type: ProductType, method: FulfillmentMethod, strategy: AccountStrategy | undefined): AccountStrategy | null {
+  if (type !== "GAME_ACCOUNT") {
+    if (strategy !== undefined) throw new DomainError("CATALOG_INVALID", "an account strategy belongs to game-account variants only");
+    return null;
+  }
+  const effective = strategy ?? METHOD_STRATEGY[method];
+  if (STRATEGY_METHOD[effective] !== method) {
+    throw new DomainError("CATALOG_INVALID", `strategy ${effective} requires fulfilment method ${STRATEGY_METHOD[effective]}, not ${method}`);
+  }
+  return effective;
+}
+
+export const legalClearanceInput = z.strictObject({
+  kind: z.enum(["CLEARED", "REVOKED"]),
+  reference: z.string().trim().min(3).max(200),
+  note: z.string().trim().min(10).max(1000),
+});
+
 export type PublicationStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type Availability = "AVAILABLE" | "TEMPORARILY_UNAVAILABLE";
 
 /**
- * Fulfilment compatibility (C-2, approved direction applied in P1-B / migration 0027): gift cards and digital codes are automatic,
- * game accounts manual, subscriptions manual or supplier API (chosen per product). DIGITAL_SERVICE and OTHER are not named by the
- * approved direction and are unchanged (OPEN_QUESTIONS C-2b). The database table `product_type_fulfillment` is authoritative;
- * this mirror gives early, friendly errors and a test pins both together.
+ * Fulfilment compatibility (C-2 + B2-STOCK): gift cards are automatic; game accounts support PRELOADED_INVENTORY (AUTO_CODE),
+ * PER_ORDER_CREATION (MANUAL), and SUPPLIER_PROVISIONING (SUPPLIER_API); subscriptions are manual or supplier API.
+ * DIGITAL_SERVICE and OTHER remain unchanged (C-2b). The database table `product_type_fulfillment` is authoritative.
  */
 export const FULFILLMENT_COMPATIBILITY: Readonly<Record<ProductType, readonly FulfillmentMethod[]>> = {
   GIFT_CARD: ["AUTO_CODE"],
-  GAME_ACCOUNT: ["MANUAL"],
+  GAME_ACCOUNT: ["AUTO_CODE", "MANUAL", "SUPPLIER_API"],
   GAME_SUBSCRIPTION: ["MANUAL", "SUPPLIER_API"],
   STREAMING_SUBSCRIPTION: ["MANUAL", "SUPPLIER_API"],
   DIGITAL_SERVICE: ["MANUAL", "SUPPLIER_API"],
@@ -81,6 +119,7 @@ export const variantInput = z.strictObject({
   sku: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
   name: name(200),
   fulfillmentMethod: z.enum(FULFILLMENT_METHODS),
+  accountStrategy: z.enum(ACCOUNT_STRATEGIES).optional(),
   regionId: uuid.optional(),
   platformId: uuid.optional(),
   faceValue: z.number().int().positive().max(1_000_000_000).optional(),

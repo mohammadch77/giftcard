@@ -48,9 +48,12 @@ describe("classification, lifecycle and input validation", () => {
       for (const m of FULFILLMENT_COMPATIBILITY[t]) expect(FULFILLMENT_METHODS).toContain(m);
     }
     expect(() => assertCompatible("DIGITAL_SERVICE", "AUTO_CODE")).toThrow(expect.objectContaining({ code: "CATALOG_INVALID" }));
-    expect(() => assertCompatible("GAME_ACCOUNT", "SUPPLIER_API")).toThrow();
+    expect(() => assertCompatible("GAME_SUBSCRIPTION", "AUTO_CODE")).toThrow();
     expect(() => assertCompatible("GIFT_CARD", "SUPPLIER_API")).toThrow(); // C-2 (P1-B): gift cards are automatic only
     expect(() => assertCompatible("GIFT_CARD", "AUTO_CODE")).not.toThrow();
+    expect(() => assertCompatible("GAME_ACCOUNT", "AUTO_CODE")).not.toThrow(); // B2-STOCK: preloaded inventory
+    expect(() => assertCompatible("GAME_ACCOUNT", "MANUAL")).not.toThrow(); // B2-STOCK: per-order creation
+    expect(() => assertCompatible("GAME_ACCOUNT", "SUPPLIER_API")).not.toThrow(); // B2-STOCK: supplier provisioning
   });
   it("archived is terminal; nothing reaches NEW states", () => {
     expect(PUBLICATION_TRANSITIONS.ARCHIVED).toEqual([]);

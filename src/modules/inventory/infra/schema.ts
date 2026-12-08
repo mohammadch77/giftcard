@@ -90,6 +90,10 @@ export const digitalCodes = pgTable(
     soldAt: ts("sold_at"),
     /** P1-B (OPS-2): supplier-provided expiry (NULL = none known). Set at import, immutable; an expired code is never reserved or sold. */
     expiresAt: ts("expires_at"),
+    /** OPS-2b: origin of this code record ('IMPORT' or 'SUPPLIER_REPLACEMENT'). Immutable. */
+    source: text("source").notNull().default("IMPORT"),
+    /** OPS-2b: for SUPPLIER_REPLACEMENT, points to the expired/void original code without overwriting it. Immutable. */
+    replacesCodeId: uuid("replaces_code_id"),
     publicAttrs: jsonb("public_attrs").notNull().default(sql`'{}'::jsonb`),
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
@@ -106,6 +110,13 @@ export const digitalCodes = pgTable(
        or (${t.status} in ('VOID','QUARANTINED','EXPIRED'))`,
     ),
     check("digital_codes_expired_has_expiry", sql`${t.status} <> 'EXPIRED' or ${t.expiresAt} is not null`),
+    check("digital_codes_source", sql`${t.source} in ('IMPORT','SUPPLIER_REPLACEMENT')`),
+    check(
+      "digital_codes_replacement_pair",
+      sql`(${t.source} = 'IMPORT' and ${t.replacesCodeId} is null)
+       or (${t.source} = 'SUPPLIER_REPLACEMENT' and ${t.replacesCodeId} is not null and ${t.replacesCodeId} <> ${t.id})`,
+    ),
+    uniqueIndex("digital_codes_replaces_uq").on(t.replacesCodeId).where(sql`${t.replacesCodeId} is not null`),
     index("digital_codes_expiry_idx").on(t.expiresAt).where(sql`${t.expiresAt} is not null and ${t.status} in ('AVAILABLE','QUARANTINED')`),
     check("digital_codes_attrs", sql`jsonb_typeof(${t.publicAttrs}) = 'object' and pg_column_size(${t.publicAttrs}) <= 2048`),
     uniqueIndex("digital_codes_fp_uq").on(t.hmacVersion, t.codeFp),

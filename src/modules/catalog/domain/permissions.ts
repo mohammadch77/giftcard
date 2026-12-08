@@ -11,4 +11,5 @@ export const CATALOG_PERMISSIONS: readonly CatalogPermissionDef[] = [
   { key: "catalog.products.publish", description: "Publish, unpublish and archive products and variants", sensitive: true },
   { key: "catalog.prices.manage", description: "Set and change prices and sale prices", sensitive: true },
   { key: "catalog.fulfillment.change", description: "Change the fulfilment method of an unpublished, unused variant (protected change)", sensitive: true },
+  { key: "catalog.legal.record", description: "Record or revoke legal clearance for game-account publication (B2-LEGAL)", sensitive: true },
 ];

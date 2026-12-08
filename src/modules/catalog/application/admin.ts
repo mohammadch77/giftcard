@@ -8,8 +8,8 @@ import { DomainError } from "@/platform/errors";
 import { uuidv7 } from "@/platform/ids";
 import { setTransitionContext } from "@/platform/transitions";
 import {
-  PUBLICATION_TRANSITIONS, assertCompatible, brandInput, categoryInput, fulfillmentChangeInput, gameAccountAttributesInput, gameInput, gamePlatformLinkInput,
-  gamePlatformRegionLinkInput, parse, parsePrice, platformInput, productInput, productUpdate, regionInput, variantInput, variantUpdate,
+  METHOD_STRATEGY, PUBLICATION_TRANSITIONS, assertCompatible, brandInput, categoryInput, fulfillmentChangeInput, gameAccountAttributesInput, gameInput, gamePlatformLinkInput,
+  gamePlatformRegionLinkInput, legalClearanceInput, parse, parsePrice, platformInput, productInput, productUpdate, regionInput, resolveAccountStrategy, variantInput, variantUpdate,
 } from "../domain/rules";
 import type { Availability, FulfillmentMethod, ProductType, PublicationStatus } from "../domain/rules";
 
@@ -154,13 +154,14 @@ export async function createVariant(c: AdminContext, productId: string, raw: unk
     const p = first<{ type: ProductType }>(await tx.execute(sql`select type from products where id = ${productId} for share`));
     if (!p) throw new DomainError("CATALOG_NOT_FOUND", "product not found");
     assertCompatible(p.type, i.fulfillmentMethod);
+    const strategy = resolveAccountStrategy(p.type, i.fulfillmentMethod, i.accountStrategy);
     const id = uuidv7(c.clock);
     await tx.execute(
-      sql`insert into product_variants (id, product_id, sku, name, region_id, platform_id, face_value, face_currency, duration_days, fulfillment_method, price, sale_price, sale_starts_at, sale_ends_at, attrs, status, availability, created_at, updated_at)
-          values (${id}, ${productId}, ${i.sku}, ${i.name}, ${i.regionId ?? null}, ${i.platformId ?? null}, ${i.faceValue ?? null}, ${i.faceCurrency ?? null}, ${i.durationDays ?? null}, ${i.fulfillmentMethod},
+      sql`insert into product_variants (id, product_id, sku, name, region_id, platform_id, face_value, face_currency, duration_days, fulfillment_method, account_strategy, price, sale_price, sale_starts_at, sale_ends_at, attrs, status, availability, created_at, updated_at)
+          values (${id}, ${productId}, ${i.sku}, ${i.name}, ${i.regionId ?? null}, ${i.platformId ?? null}, ${i.faceValue ?? null}, ${i.faceCurrency ?? null}, ${i.durationDays ?? null}, ${i.fulfillmentMethod}, ${strategy},
                   ${price.price}, ${price.salePrice}, ${iso(price.saleStartsAt)}::timestamptz, ${iso(price.saleEndsAt)}::timestamptz, ${JSON.stringify(i.attrs ?? {})}::jsonb, 'DRAFT', 'AVAILABLE', ${iso(now)}::timestamptz, ${iso(now)}::timestamptz)`,
     );
-    await audit(tx, c, now, "catalog.variant.created", "variant", id, { after: { sku: i.sku, fulfillmentMethod: i.fulfillmentMethod, price: price.price, salePrice: price.salePrice } });
+    await audit(tx, c, now, "catalog.variant.created", "variant", id, { after: { sku: i.sku, fulfillmentMethod: i.fulfillmentMethod, accountStrategy: strategy, price: price.price, salePrice: price.salePrice } });
     return { id };
   });
 }
@@ -211,8 +212,9 @@ export async function changeFulfillmentMethod(c: AdminContext, variantId: string
       sql`insert into variant_fulfillment_changes (variant_id, from_method, to_method, reason, actor_id, usage, changed_at)
           values (${variantId}, ${v.fulfillment_method}, ${i.to}, ${i.reason}, ${c.actor.id}, ${JSON.stringify(usage)}::jsonb, ${iso(now)}::timestamptz)`,
     );
-    await tx.execute(sql`update product_variants set fulfillment_method = ${i.to}, updated_at = ${iso(now)}::timestamptz where id = ${variantId}`);
-    await audit(tx, c, now, "catalog.variant.fulfillment_changed", "variant", variantId, { before: { fulfillmentMethod: v.fulfillment_method }, after: { fulfillmentMethod: i.to }, metadata: { reason: i.reason, usage } });
+    const nextStrategy = v.product_type === "GAME_ACCOUNT" ? METHOD_STRATEGY[i.to] : null;
+    await tx.execute(sql`update product_variants set fulfillment_method = ${i.to}, account_strategy = ${nextStrategy}, updated_at = ${iso(now)}::timestamptz where id = ${variantId}`);
+    await audit(tx, c, now, "catalog.variant.fulfillment_changed", "variant", variantId, { before: { fulfillmentMethod: v.fulfillment_method }, after: { fulfillmentMethod: i.to, accountStrategy: nextStrategy }, metadata: { reason: i.reason, usage } });
   });
 }
 
@@ -347,6 +349,32 @@ export async function getProductAdmin(c: AdminContext, productId: string) {
   await c.authorize("catalog.products.read");
   const p = first<Record<string, unknown>>(await c.db.execute(sql`select id, type, brand_id, category_id, game_id, slug, name, description, status from products where id = ${productId}`));
   if (!p) throw new DomainError("CATALOG_NOT_FOUND", "product not found");
-  const variants = (await c.db.execute(sql`select id, sku, name, platform_id, region_id, fulfillment_method, price, sale_price, status, availability from product_variants where product_id = ${productId} order by id`)).rows;
+  const variants = (await c.db.execute(sql`select id, sku, name, platform_id, region_id, fulfillment_method, account_strategy, price, sale_price, status, availability from product_variants where product_id = ${productId} order by id`)).rows;
   return { product: p, variants };
+}
+
+/**
+ * B2-LEGAL: record (or revoke) explicit legal clearance for publishing/selling game accounts.
+ * Append-only; nothing is pre-cleared. Until the latest row is CLEARED, game-account products/variants
+ * cannot be published (DB trigger) and are not sellable (server-side catalog queries).
+ */
+export async function recordLegalClearance(c: AdminContext, raw: unknown): Promise<void> {
+  const i = parse(legalClearanceInput, raw);
+  await run(c, ["catalog.legal.record"], i.note, async (tx, now) => {
+    await tx.execute(
+      sql`insert into catalog_legal_clearances (scope, kind, reference, note, recorded_by, recorded_at)
+          values ('GAME_ACCOUNT_PUBLICATION', ${i.kind}, ${i.reference}, ${i.note}, ${c.actor.id}, ${iso(now)}::timestamptz)`,
+    );
+    await audit(tx, c, now, i.kind === "CLEARED" ? "catalog.legal.game_accounts_cleared" : "catalog.legal.game_accounts_revoked", "legal_clearance", "GAME_ACCOUNT_PUBLICATION", {
+      metadata: { reference: i.reference, note: i.note },
+    });
+  });
+}
+
+export async function getGameAccountClearance(db: Database | Tx): Promise<{ cleared: boolean; reference: string | null; recordedAt: Date | null }> {
+  const r = first<{ kind: string; reference: string; recorded_at: Date | string }>(
+    await db.execute(sql`select kind, reference, recorded_at from catalog_legal_clearances where scope = 'GAME_ACCOUNT_PUBLICATION' order by id desc limit 1`),
+  );
+  if (!r) return { cleared: false, reference: null, recordedAt: null };
+  return { cleared: r.kind === "CLEARED", reference: r.reference, recordedAt: r.recorded_at instanceof Date ? r.recorded_at : new Date(r.recorded_at) };
 }

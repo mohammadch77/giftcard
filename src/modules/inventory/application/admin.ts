@@ -217,6 +217,64 @@ export async function runCodeExpiry(c: InventoryAdminContext, opts: { batchSize?
   return expireDueCodes(c.db, c.clock, { ...opts, actor: c.actor });
 }
 
+export interface ReplacementInput { code: string; expiresAt?: Date | null; reason: string }
+
+/**
+ * OPS-2b: store a supplier replacement for an EXPIRED or VOID code as a NEW inventory record with its own fingerprint,
+ * envelope seal, lifecycle, source ('SUPPLIER_REPLACEMENT'), and audit trail. The original code and its historical state
+ * are never overwritten. Duplicates across ANY pepper version are refused.
+ */
+export async function replaceCode(c: InventoryAdminContext, originalCodeId: string, raw: ReplacementInput): Promise<{ codeId: string; batchId: string }> {
+  await c.authorize("inventory.codes.replace");
+  if (typeof raw.reason !== "string" || raw.reason.trim().length < 10) throw new DomainError("INVENTORY_INVALID", "a reason of at least 10 characters is required");
+  if (typeof raw.code !== "string" || raw.code.length === 0 || raw.code.length > MAX_SECRET_LENGTH) throw new DomainError("INVENTORY_INVALID", "invalid replacement code");
+  const now = c.clock.now();
+  if (raw.expiresAt != null && (!(raw.expiresAt instanceof Date) || Number.isNaN(raw.expiresAt.getTime()) || raw.expiresAt.getTime() <= now.getTime())) {
+    throw new DomainError("INVENTORY_INVALID", "the replacement's expiry must be a future date");
+  }
+  const orig = first<{ variant_id: string; status: string; payload_kind: "CODE" | "ACCOUNT" }>(
+    await c.db.execute(sql`select variant_id, status, payload_kind from digital_codes where id = ${originalCodeId}`),
+  );
+  if (!orig) throw new DomainError("INVENTORY_NOT_FOUND", "original code not found");
+  if (orig.status !== "EXPIRED" && orig.status !== "VOID") throw new DomainError("INVENTORY_INVALID", `only an EXPIRED or VOID code can be replaced (it is ${orig.status})`);
+  let norm: string;
+  try {
+    norm = orig.payload_kind === "ACCOUNT" ? raw.code : normalizeCode(raw.code);
+  } catch {
+    throw new DomainError("INVENTORY_INVALID", "invalid replacement code");
+  }
+  const id = uuidv7(c.clock);
+  const fp = await fingerprint(c.keys, FP_PURPOSE, norm);
+  const allFps = await fingerprintsAllVersions(c.keys, FP_PURPOSE, norm);
+  const hit = await c.db.execute(
+    sql`select 1 from digital_codes where (hmac_version, code_fp) in (${sql.join(allFps.map((f) => sql`(${f.hmacVersion}, ${f.digest})`), sql`, `)})`,
+  );
+  if (hit.rows.length) throw new DomainError("INVENTORY_INVALID", "this code already exists in stock (a replacement must be a new code)");
+  const sealed = encodeSealed(await sealSecret(c.keys, norm, { table: "digital_codes", rowId: id, kind: secretKind(orig.payload_kind) }));
+  const batchId = uuidv7(c.clock);
+  try {
+    return await withTransaction(c.db, async (tx) => {
+      await setTransitionContext(tx, { actorId: c.actor.id, reason: "supplier replacement" });
+      await tx.execute(
+        sql`insert into inventory_batches (id, variant_id, code_count, duplicate_count, note, expires_at, created_by, created_at)
+            values (${batchId}, ${orig.variant_id}, 1, 0, ${`replacement for ${originalCodeId}: ${raw.reason.trim()}`.slice(0, 500)}, ${raw.expiresAt ? iso(raw.expiresAt) : null}::timestamptz, ${c.actor.id}, ${iso(now)}::timestamptz)`,
+      );
+      await tx.execute(
+        sql`insert into digital_codes (id, variant_id, batch_id, code_fp, hmac_version, sealed, payload_kind, status, expires_at, source, replaces_code_id, created_at, updated_at)
+            values (${id}, ${orig.variant_id}, ${batchId}, ${fp.digest}, ${fp.hmacVersion}, ${sealed}, ${orig.payload_kind}, 'AVAILABLE', ${raw.expiresAt ? iso(raw.expiresAt) : null}::timestamptz, 'SUPPLIER_REPLACEMENT', ${originalCodeId}, ${iso(now)}::timestamptz, ${iso(now)}::timestamptz)`,
+      );
+      await addMovements(tx, [{ variantId: orig.variant_id, codeId: id, type: "IMPORT", qtyDelta: 1, reason: `replacement for ${originalCodeId}` }], c.actor.id, now);
+      await recordAudit(tx, {
+        actor: c.actor, action: "inventory.code.replacement_imported", entity: { type: "digital_code", id },
+        metadata: { replaces: originalCodeId, batchId, expiresAt: raw.expiresAt ? iso(raw.expiresAt) : null, reason: raw.reason.trim() }, occurredAt: now,
+      });
+      return { codeId: id, batchId };
+    });
+  } catch (e) {
+    return translate(e);
+  }
+}
+
 /** C-2 usage probe: open reservations and stock that depend on the variant's current fulfilment method. Read-only. */
 export const inventoryVariantUsage: VariantUsageProbe = async (tx, variantId) => {
   const r = first<{ reservations: number; codes: number; counted: number }>(

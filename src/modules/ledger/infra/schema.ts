@@ -121,3 +121,32 @@ export const ledgerAccountBalances = pgTable(
   },
   (t) => [check("ledger_account_balances_floor", sql`${t.minBalance} IS NULL OR ${t.balance} >= ${t.minBalance}`)],
 );
+
+/**
+ * P1-D (D10): versioned accounting policy gate owned by ledger.
+ * Seeded as 'd10-provisional-0' (PROVISIONAL, accountant_approved = false): production order settlement,
+ * revenue recognition, and supplier COGS postings fail closed until an accountant-approved version is activated.
+ */
+export const accountingPolicyVersions = pgTable(
+  "accounting_policy_versions",
+  {
+    version: text("version").primaryKey(),
+    status: text("status").notNull(),
+    accountantApproved: boolean("accountant_approved").notNull().default(false),
+    accountantReference: text("accountant_reference"),
+    revenueRecognitionMode: text("revenue_recognition_mode").notNull().default("ON_DELIVERY"),
+    active: boolean("active").notNull().default(false),
+    description: text("description").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    check("accounting_policy_status", sql`${t.status} IN ('PROVISIONAL','APPROVED')`),
+    check("accounting_policy_mode", sql`${t.revenueRecognitionMode} IN ('ON_DELIVERY')`),
+    check(
+      "accounting_policy_approval",
+      sql`(${t.status} = 'PROVISIONAL' AND ${t.accountantApproved} = false)
+        OR (${t.status} = 'APPROVED' AND ${t.accountantApproved} = true AND char_length(btrim(coalesce(${t.accountantReference}, ''))) >= 5)`,
+    ),
+    uniqueIndex("accounting_policy_active_uq").on(t.active).where(sql`${t.active}`),
+  ],
+);

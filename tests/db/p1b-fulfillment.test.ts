@@ -29,7 +29,7 @@ const methodOf = async (id: string) => (await f.t.pool.query("select fulfillment
 /** The approved C-2 matrix, written out independently of the code under test. */
 const APPROVED: Record<ProductType, FulfillmentMethod[]> = {
   GIFT_CARD: ["AUTO_CODE"],
-  GAME_ACCOUNT: ["MANUAL"],
+  GAME_ACCOUNT: ["AUTO_CODE", "MANUAL", "SUPPLIER_API"],
   GAME_SUBSCRIPTION: ["MANUAL", "SUPPLIER_API"],
   STREAMING_SUBSCRIPTION: ["MANUAL", "SUPPLIER_API"],
   DIGITAL_SERVICE: ["MANUAL", "SUPPLIER_API"],
@@ -84,7 +84,7 @@ describe("C-2: the approved matrix", () => {
     expect(await appSqlCode("insert into product_type_fulfillment (product_type, method) values ('GIFT_CARD', 'MANUAL')")).toBe("42501");
     expect(await appSqlCode("delete from product_type_fulfillment")).toBe("42501");
     expect(APPROVED.GIFT_CARD).toEqual(["AUTO_CODE"]);
-    expect(APPROVED.GAME_ACCOUNT).toEqual(["MANUAL"]);
+    expect(APPROVED.GAME_ACCOUNT).toEqual(["AUTO_CODE", "MANUAL", "SUPPLIER_API"]);
     for (const t of ["GAME_SUBSCRIPTION", "STREAMING_SUBSCRIPTION"] as const) expect(APPROVED[t]).toEqual(["MANUAL", "SUPPLIER_API"]);
   });
 });

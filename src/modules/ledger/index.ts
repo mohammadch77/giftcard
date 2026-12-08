@@ -12,3 +12,7 @@ export { CHART, CHART_VERSION, chartEntry, walletAccount, gatewayReceivable, sys
 export type { AccountSpec, AccountType, ChartEntry, Side } from "./domain/chart-of-accounts";
 export { POSTING_RULES, walletTopUp, suspenseReceipt, suspenseToWallet, adminWalletCredit, adminWalletDebit } from "./domain/posting-rules";
 export type { RuleEntry } from "./domain/posting-rules";
+export { deliveryRevenueEntries, orderPrepaymentEntries, supplierCogsEntries, supplierPayableAccount, supplierPrepaidAccount } from "./domain/d10-policy";
+export type { OrderPrepaymentInput, SupplierSettlementModel } from "./domain/d10-policy";
+export { getActiveAccountingPolicy, postDeliveryRevenueRecognition, postOrderPrepayment, postSupplierCogs } from "./application/accounting-policy";
+export type { AccountingPolicyView, PostDeliveryRecognitionRequest, PostOrderPrepaymentRequest, PostSupplierCogsRequest } from "./application/accounting-policy";

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   archiveGameOrPlatform, createGame, createPlatform, createProduct, createRegion, createVariant, getProductAdmin, getVariantSnapshot, linkGamePlatform, linkGamePlatformRegion,
-  listPublished, setGameAccountAttributes, setProductStatus, setVariantStatus, updateProduct, updateVariant,
+  listPublished, recordLegalClearance, setGameAccountAttributes, setProductStatus, setVariantStatus, updateProduct, updateVariant,
 } from "@/modules/catalog";
 import type { AdminContext } from "@/modules/catalog";
 import { claimManualTask, completeManualTask, createTasks } from "@/modules/fulfillment";
@@ -16,7 +16,11 @@ import type { OrderFixture } from "../helpers/orders";
 import { seedPaidOrder } from "../helpers/suppliers";
 
 let f: OrderFixture;
-beforeAll(async () => { f = await orderFixture(); });
+beforeAll(async () => {
+  f = await orderFixture();
+  // B2-LEGAL: game-account publication is closed by default until explicit legal clearance is recorded (tested un-cleared in p1d-followups.test.ts).
+  await recordLegalClearance(adminCtx(f, "all", "legal-test-setup"), { kind: "CLEARED", reference: "TEST-B2-LEGAL-01", note: "explicit test clearance for B1/B2 game-account suite" });
+});
 afterAll(async () => { await f?.app.close(); await f?.t.drop(); });
 
 const ctx = (allowed: "all" | string[] = "all", actorId = "admin-1"): AdminContext => adminCtx(f, allowed, actorId);

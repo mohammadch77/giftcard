@@ -211,6 +211,20 @@
       "when": 1796644072993,
       "tag": "0029_p1c_thresholds_refund_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796719229536,
+      "tag": "0030_p1d_followups_accounting_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796719233620,
+      "tag": "0031_p1d_followups_accounting_guards",
+      "breakpoints": true
     }
   ]
 }

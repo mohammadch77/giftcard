@@ -25,6 +25,7 @@ export { ALL_JOBS, listFindings, runChecks, runReconciliation } from "./applicat
 export type { ReconFinding, ReconJob, ReconOptions } from "./application/reconciliation";
 export { classifyRefundDecision, defaultReviewReasonForHold, evaluateRefundPolicy, sanitizeEvidenceReferences } from "./domain/refund-policy";
 export { assertCheckoutConfigured } from "./application/core";
+export { D10OrderPostingPolicy, loadOrderPostingPolicy } from "./application/d10-posting-policy";
 export { orderVariantUsage } from "./application/usage";
 export { REFUND_THRESHOLD_BOUNDS, RESERVATION_TTL_BOUNDS, decideRefundThresholdChange, determineRefundTier, getOrderSettings, getOrderSettingsAdmin, getRefundThresholds, getRefundThresholdsAdmin, requestRefundThresholdChange, setReservationTtl } from "./application/settings";
 export type { OrderSettingValues, OrderSettings, OrderSettingsAdmin, RefundApprovalTier, RefundThresholdValues, RefundThresholds } from "./application/settings";

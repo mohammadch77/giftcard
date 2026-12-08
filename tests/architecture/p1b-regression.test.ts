@@ -13,7 +13,7 @@ describe("P1-B C-2: the protected fulfilment-method change", () => {
   it("the permission is sensitive (step-up), seeded to `owner` only, and the other catalog permissions are unchanged", () => {
     const p = CATALOG_PERMISSIONS.find((x) => x.key === "catalog.fulfillment.change");
     expect(p?.sensitive).toBe(true);
-    expect(CATALOG_PERMISSIONS.map((x) => x.key).sort()).toEqual(["catalog.fulfillment.change", "catalog.prices.manage", "catalog.products.manage", "catalog.products.publish", "catalog.products.read"]);
+    expect(CATALOG_PERMISSIONS.map((x) => x.key).sort()).toEqual(["catalog.fulfillment.change", "catalog.legal.record", "catalog.prices.manage", "catalog.products.manage", "catalog.products.publish", "catalog.products.read"]);
     const seed = read("db/migrations/0027_p1b_catalog_inventory_guards.sql");
     expect([...seed.matchAll(/\('(catalog\.[a-z.]+)'\)/g)].map((m) => m[1])).toEqual(["catalog.fulfillment.change"]);
     expect(seed.match(/WHERE r\.name = '([a-z_]+)'/g)).toEqual(["WHERE r.name = 'owner'"]);
@@ -43,7 +43,7 @@ describe("P1-B C-2: the protected fulfilment-method change", () => {
 
   it("the approved matrix is pinned in code and the 0027 migration deletes exactly the disallowed rows", () => {
     expect(FULFILLMENT_COMPATIBILITY).toEqual({
-      GIFT_CARD: ["AUTO_CODE"], GAME_ACCOUNT: ["MANUAL"], GAME_SUBSCRIPTION: ["MANUAL", "SUPPLIER_API"], STREAMING_SUBSCRIPTION: ["MANUAL", "SUPPLIER_API"],
+      GIFT_CARD: ["AUTO_CODE"], GAME_ACCOUNT: ["AUTO_CODE", "MANUAL", "SUPPLIER_API"], GAME_SUBSCRIPTION: ["MANUAL", "SUPPLIER_API"], STREAMING_SUBSCRIPTION: ["MANUAL", "SUPPLIER_API"],
       DIGITAL_SERVICE: ["MANUAL", "SUPPLIER_API"], OTHER: ["AUTO_CODE", "MANUAL", "SUPPLIER_API"],
     });
     const sql = read("db/migrations/0027_p1b_catalog_inventory_guards.sql");

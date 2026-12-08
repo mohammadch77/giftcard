@@ -182,6 +182,8 @@ export const productVariants = pgTable(
     faceCurrency: char("face_currency", { length: 3 }),
     durationDays: integer("duration_days"),
     fulfillmentMethod: text("fulfillment_method").notNull(),
+    /** B2-STOCK: explicit fulfillment strategy for GAME_ACCOUNT variants (NULL for all other product types). */
+    accountStrategy: text("account_strategy"),
     price: rialPrice("price").notNull(),
     salePrice: rialPrice("sale_price"),
     saleStartsAt: ts("sale_starts_at"),
@@ -197,6 +199,13 @@ export const productVariants = pgTable(
     check("variants_sku_format", sql`${t.sku} ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'`),
     check("variants_name_len", sql`char_length(btrim(${t.name})) between 1 and 200`),
     check("variants_fulfillment", sql`${t.fulfillmentMethod} in ('AUTO_CODE','MANUAL','SUPPLIER_API')`),
+    check(
+      "variants_account_strategy",
+      sql`${t.accountStrategy} is null
+        or (${t.accountStrategy} = 'PRELOADED_INVENTORY' and ${t.fulfillmentMethod} = 'AUTO_CODE')
+        or (${t.accountStrategy} = 'PER_ORDER_CREATION' and ${t.fulfillmentMethod} = 'MANUAL')
+        or (${t.accountStrategy} = 'SUPPLIER_PROVISIONING' and ${t.fulfillmentMethod} = 'SUPPLIER_API')`,
+    ),
     check("variants_status", sql`${t.status} in ('DRAFT','PUBLISHED','ARCHIVED')`),
     check("variants_availability", sql`${t.availability} in ('AVAILABLE','TEMPORARILY_UNAVAILABLE')`),
     check("variants_face_pair", sql`(${t.faceValue} is null) = (${t.faceCurrency} is null)`),
@@ -292,4 +301,28 @@ export const variantStatusHistory = pgTable("variant_status_history", {
   reason: text("reason"),
   occurredAt: ts("occurred_at").notNull(),
 });
+
+/**
+ * B2-LEGAL: append-only legal clearance log for restricted catalog scopes (e.g. GAME_ACCOUNT_PUBLICATION).
+ * Nothing is pre-seeded as CLEARED; publication and purchasability stay closed until an explicit CLEARED row is latest.
+ */
+export const catalogLegalClearances = pgTable(
+  "catalog_legal_clearances",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    scope: text("scope").notNull(),
+    kind: text("kind").notNull(),
+    reference: text("reference").notNull(),
+    note: text("note").notNull(),
+    recordedBy: text("recorded_by").notNull(),
+    recordedAt: ts("recorded_at").notNull(),
+  },
+  (t) => [
+    check("catalog_legal_clearances_scope", sql`${t.scope} in ('GAME_ACCOUNT_PUBLICATION')`),
+    check("catalog_legal_clearances_kind", sql`${t.kind} in ('CLEARED','REVOKED')`),
+    check("catalog_legal_clearances_ref", sql`char_length(btrim(${t.reference})) between 3 and 200`),
+    check("catalog_legal_clearances_note", sql`char_length(btrim(${t.note})) between 10 and 1000`),
+    index("catalog_legal_clearances_scope_idx").on(t.scope, t.id.desc()),
+  ],
+);
 

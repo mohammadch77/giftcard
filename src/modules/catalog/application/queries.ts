@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Database, Tx } from "@/platform/db";
 import { DomainError } from "@/platform/errors";
 import { isUuid } from "@/platform/ids";
-import type { Availability, FulfillmentMethod, ProductType } from "../domain/rules";
+import type { AccountStrategy, Availability, FulfillmentMethod, ProductType } from "../domain/rules";
 
 type Ts = Date | string | null;
 const toDate = (v: Ts): Date | null => (v === null ? null : v instanceof Date ? v : new Date(v.replace(" ", "T").replace(/(\.\d{3})\d*/, "$1").replace(/([+-]\d{2})$/, "$1:00")));
@@ -30,9 +30,17 @@ function idList(ids: readonly string[]) {
  * Price rows for pricing. With `lockShare` the rows are locked FOR SHARE until the caller's transaction ends,
  * so a concurrent price change waits and a quote can never mix two price generations.
  */
+const SELLABLE_EXPR = sql`(
+  v.status = 'PUBLISHED'
+  and p.status = 'PUBLISHED'
+  and v.availability = 'AVAILABLE'
+  and exists (select 1 from product_type_fulfillment ptf where ptf.product_type = p.type and ptf.method = v.fulfillment_method)
+  and (p.type <> 'GAME_ACCOUNT' or coalesce((select c.kind = 'CLEARED' from catalog_legal_clearances c where c.scope = 'GAME_ACCOUNT_PUBLICATION' order by c.id desc limit 1), false))
+)`;
+
 export async function getPriceableVariants(tx: Tx | Database, ids: readonly string[], opts: { lockShare?: boolean } = {}): Promise<PriceableVariant[]> {
   const r = await tx.execute(
-    sql`select v.id, v.price, v.sale_price, v.sale_starts_at, v.sale_ends_at, (v.status = 'PUBLISHED' and p.status = 'PUBLISHED' and v.availability = 'AVAILABLE') as sellable
+    sql`select v.id, v.price, v.sale_price, v.sale_starts_at, v.sale_ends_at, ${SELLABLE_EXPR} as sellable
           from product_variants v join products p on p.id = v.product_id
          where v.id in (${idList(ids)}) order by v.id ${opts.lockShare ? sql`for share of v` : sql``}`,
   );
@@ -56,6 +64,8 @@ export interface VariantSnapshot {
   faceCurrency: string | null;
   durationDays: number | null;
   fulfillmentMethod: FulfillmentMethod;
+  /** B2-STOCK: explicit fulfillment strategy for GAME_ACCOUNT variants (null for other product types). */
+  accountStrategy: AccountStrategy | null;
   attrs: Record<string, string | number | boolean>;
   /** P1-B: first-class game / platform (null when the product is not tied to one) and, for GAME_ACCOUNT variants, the typed PUBLIC attributes. */
   game: { slug: string; name: string } | null;
@@ -68,10 +78,10 @@ export interface VariantSnapshot {
 export interface GameAccountAttributes { accountType: string; level: number | null; includedItems: string[]; features: string[] }
 
 const SNAPSHOT_SELECT = sql`select v.id as variant_id, p.id as product_id, p.slug as product_slug, p.name as product_name, p.type as product_type, b.slug as brand_slug, b.name as brand_name,
-  v.sku, v.name, r.code as region_code, v.face_value, v.face_currency, v.duration_days, v.fulfillment_method, v.attrs, v.availability,
+  v.sku, v.name, r.code as region_code, v.face_value, v.face_currency, v.duration_days, v.fulfillment_method, v.account_strategy, v.attrs, v.availability,
   g.slug as game_slug, g.name as game_name, pl.slug as platform_slug, pl.name as platform_name,
   ga.account_type, ga.level as account_level, ga.included_items, ga.features,
-  (v.status = 'PUBLISHED' and p.status = 'PUBLISHED' and v.availability = 'AVAILABLE') as sellable
+  ${SELLABLE_EXPR} as sellable
   from product_variants v join products p on p.id = v.product_id join brands b on b.id = p.brand_id left join regions r on r.id = v.region_id
   left join games g on g.id = p.game_id left join platforms pl on pl.id = v.platform_id left join game_account_attributes ga on ga.variant_id = v.id`;
 
@@ -81,6 +91,7 @@ function toSnapshot(x: Record<string, unknown>): VariantSnapshot {
     productType: x.product_type as ProductType, brand: { slug: x.brand_slug as string, name: x.brand_name as string }, sku: x.sku as string, name: x.name as string,
     regionCode: (x.region_code as string | null) ?? null, faceValue: num(x.face_value as string | number | null), faceCurrency: (x.face_currency as string | null) ?? null,
     durationDays: (x.duration_days as number | null) ?? null, fulfillmentMethod: x.fulfillment_method as FulfillmentMethod,
+    accountStrategy: (x.account_strategy as AccountStrategy | null) ?? null,
     attrs: x.attrs as VariantSnapshot["attrs"],
     game: x.game_slug === null || x.game_slug === undefined ? null : { slug: x.game_slug as string, name: x.game_name as string },
     platform: x.platform_slug === null || x.platform_slug === undefined ? null : { slug: x.platform_slug as string, name: x.platform_name as string },
@@ -110,7 +121,7 @@ export interface ListFilters { brandSlug?: string; categorySlug?: string; type?:
 export async function listPublished(db: Database | Tx, f: ListFilters = {}): Promise<{ items: VariantSnapshot[]; next: string | null }> {
   const limit = Math.min(Math.max(f.limit ?? 24, 1), 100);
   if (f.after !== undefined && !isUuid(f.after)) throw new DomainError("CATALOG_INVALID", "invalid cursor");
-  const conds = [sql`v.status = 'PUBLISHED'`, sql`p.status = 'PUBLISHED'`, sql`v.availability = 'AVAILABLE'`];
+  const conds = [SELLABLE_EXPR];
   if (f.brandSlug) conds.push(sql`b.slug = ${f.brandSlug}`);
   if (f.type) conds.push(sql`p.type = ${f.type}`);
   if (f.categorySlug) conds.push(sql`p.category_id = (select id from categories where slug = ${f.categorySlug})`);

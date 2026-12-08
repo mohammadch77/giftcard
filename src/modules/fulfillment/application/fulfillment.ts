@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { recordAudit } from "@/modules/audit";
 import type { AuditActor } from "@/modules/audit";
 import { getVariantSnapshot } from "@/modules/catalog";
-import { getSoldCodeRef, markSold, withDeliverySecret } from "@/modules/inventory";
+import { getSoldCodeExpiry, getSoldCodeRef, markSold, withDeliverySecret } from "@/modules/inventory";
 import type { SoldAssignment } from "@/modules/inventory";
 import { createSupplierOrder, findSupplierOrderByKey, getRoutes, getSupplierOrder, reconcileSupplierOrder, submitSupplierOrder, withSupplierDeliverable } from "@/modules/suppliers";
 import type { SupplierDeps } from "@/modules/suppliers";
@@ -246,11 +246,49 @@ export async function listTasksAdmin(c: FulfillmentAdminContext, opts: { status?
 
 // ------------------------------------------------------------------ delivery access
 
-export async function deliveryStatus(db: Database | Tx, orderItemRef: string): Promise<{ deliveryId: string | null; state: DisclosureState; revealCount: number }> {
-  const d = first<{ id: string; first_revealed_by_type: string | null; reveal_count: number }>(await db.execute(sql`select id, first_revealed_by_type, reveal_count from deliveries where order_item_ref = ${orderItemRef}`));
-  if (!d) return { deliveryId: null, state: "NOT_DELIVERED", revealCount: 0 };
+export async function deliveryStatus(db: Database | Tx, orderItemRef: string): Promise<{ deliveryId: string | null; state: DisclosureState; revealCount: number; expiresAt: Date | null }> {
+  const d = first<{ id: string; kind: string; code_ref: string | null; first_revealed_by_type: string | null; reveal_count: number }>(
+    await db.execute(sql`select id, kind, code_ref, first_revealed_by_type, reveal_count from deliveries where order_item_ref = ${orderItemRef}`),
+  );
+  if (!d) return { deliveryId: null, state: "NOT_DELIVERED", revealCount: 0, expiresAt: null };
   const state: DisclosureState = d.reveal_count === 0 ? "DELIVERED_UNREVEALED" : d.first_revealed_by_type === "CUSTOMER" ? "REVEALED_BY_CUSTOMER" : "REVEALED_BY_ADMIN_ONLY";
-  return { deliveryId: d.id, state, revealCount: d.reveal_count };
+  const expiresAt = d.kind === "INVENTORY_CODE" && d.code_ref ? await getSoldCodeExpiry(db, d.code_ref) : null;
+  return { deliveryId: d.id, state, revealCount: d.reveal_count, expiresAt };
+}
+
+export interface CustomerDeliveryView {
+  deliveryId: string;
+  orderItemRef: string;
+  kind: string;
+  deliveredAt: Date;
+  revealCount: number;
+  /** OPS-2a: supplier-supplied expiry date when available; NULL otherwise (never inferred or invented). */
+  expiresAt: Date | null;
+}
+
+/** Customer-scoped deliveries for one order (IDOR-safe: filters by user_ref). Never returns secret values. */
+export async function listDeliveriesForUser(db: Database | Tx, userId: string, orderItemRefs: readonly string[]): Promise<CustomerDeliveryView[]> {
+  if (orderItemRefs.length === 0) return [];
+  const rows = (
+    await db.execute(
+      sql`select id, order_item_ref, kind, code_ref, delivered_at, reveal_count from deliveries
+           where user_ref = ${userId} and order_item_ref in (${sql.join(orderItemRefs.map((r) => sql`${r}`), sql`, `)})
+           order by order_item_ref`,
+    )
+  ).rows as { id: string; order_item_ref: string; kind: string; code_ref: string | null; delivered_at: Ts; reveal_count: number }[];
+  const out: CustomerDeliveryView[] = [];
+  for (const r of rows) {
+    const expiresAt = r.kind === "INVENTORY_CODE" && r.code_ref ? await getSoldCodeExpiry(db, r.code_ref) : null;
+    out.push({
+      deliveryId: r.id,
+      orderItemRef: r.order_item_ref,
+      kind: r.kind,
+      deliveredAt: r.delivered_at instanceof Date ? r.delivered_at : new Date(r.delivered_at),
+      revealCount: r.reveal_count,
+      expiresAt,
+    });
+  }
+  return out;
 }
 
 export interface RevealRequest {
