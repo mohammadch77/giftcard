@@ -102,7 +102,7 @@ export async function decideLimitChange(c: WalletSettingsAdmin, requestId: strin
  * Sum of the user's top-ups that count against the daily limit inside the Asia/Tehran calendar day containing `now`: REQUESTED (in flight) and
  * COMPLETED ones, counted on the day they were STARTED; FAILED ones free their allowance. Must be called under the per-user top-up lock.
  */
-export async function dailyTopUpTotal(tx: Tx, userId: string, now: Date): Promise<number> {
+export async function dailyTopUpTotal(tx: Database | Tx, userId: string, now: Date): Promise<number> {
   const at = now.toISOString();
   const r = await tx.execute(sql`select coalesce(sum(amount), 0) as used from wallet_topups
     where user_ref = ${userId} and status in ('REQUESTED', 'COMPLETED')

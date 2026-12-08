@@ -6,14 +6,14 @@ import type { HoldReason, OrderStatus, PaymentMethod } from "../domain/types";
 import { ORDER_COLS, first, toDate } from "./core";
 import type { OrderRow } from "./core";
 
-export interface OrderItemView { lineNo: number; variantId: string; quantity: number; unitPrice: number; lineTotal: number; snapshot: unknown }
+export interface OrderItemView { id: string; lineNo: number; variantId: string; quantity: number; unitPrice: number; lineTotal: number; snapshot: unknown }
 export interface OrderView { id: string; number: string; status: OrderStatus; paymentStatus: string; paymentMethod: PaymentMethod; total: number; expiresAt: Date; paidAt: Date | null; items: OrderItemView[]; /** true while a human is settling it; internal hold reasons are not exposed to customers */ underReview: boolean }
 
 async function build(db: Database, o: OrderRow): Promise<OrderView> {
-  const items = (await db.execute(sql`select line_no, variant_id, quantity, unit_price, line_total, snapshot from order_items where order_id = ${o.id} order by line_no`)).rows as { line_no: number; variant_id: string; quantity: number; unit_price: string; line_total: string; snapshot: unknown }[];
+  const items = (await db.execute(sql`select id, line_no, variant_id, quantity, unit_price, line_total, snapshot from order_items where order_id = ${o.id} order by line_no`)).rows as { id: string; line_no: number; variant_id: string; quantity: number; unit_price: string; line_total: string; snapshot: unknown }[];
   return {
     id: o.id, number: o.number, status: o.status, paymentStatus: o.payment_status, paymentMethod: o.payment_method, total: Number(o.total), expiresAt: toDate(o.expires_at), paidAt: o.paid_at ? toDate(o.paid_at) : null,
-    items: items.map((i) => ({ lineNo: i.line_no, variantId: i.variant_id, quantity: i.quantity, unitPrice: Number(i.unit_price), lineTotal: Number(i.line_total), snapshot: i.snapshot })),
+    items: items.map((i) => ({ id: i.id, lineNo: i.line_no, variantId: i.variant_id, quantity: i.quantity, unitPrice: Number(i.unit_price), lineTotal: Number(i.line_total), snapshot: i.snapshot })),
     underReview: o.status === "ON_HOLD",
   };
 }
