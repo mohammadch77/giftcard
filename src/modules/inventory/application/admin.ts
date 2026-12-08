@@ -27,7 +27,7 @@ export interface InventoryAdminContext {
 
 const FP_PURPOSE = "inventory.code";
 const secretKind = (k: "CODE" | "ACCOUNT") => (k === "ACCOUNT" ? "account_credential" : "code");
-const PG: Record<string, string> = { "23514": "violates an inventory rule", "40P01": "conflict, retry", PT001: "invalid status transition" };
+const PG: Record<string, string> = { "23505": "duplicate code or replacement already exists", "23514": "violates an inventory rule", "40P01": "conflict, retry", PT001: "invalid status transition", PV001: "violates an inventory rule" };
 function translate(e: unknown): never {
   const code = (e as { code?: string }).code ?? (e as { cause?: { code?: string } }).cause?.code;
   if (code === "23514") throw new DomainError("INVENTORY_INSUFFICIENT", "quantity would become negative", { cause: e });

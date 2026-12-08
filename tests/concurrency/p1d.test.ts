@@ -96,7 +96,7 @@ describe("P1-D concurrency: idempotent D10 postings & single-replacement OPS-2b 
     const p = await createProduct(adminCtx(f), { type: "GIFT_CARD", brandId: f.base.brand, categoryId: f.base.category, slug: uniq("crep"), name: "Conc Rep" });
     const v = await createVariant(adminCtx(f), p.id, { sku: uniq("CR"), name: "CR", fulfillmentMethod: "AUTO_CODE", price: 500_000 });
     const soon = new Date(f.clock.now().getTime() + 30_000);
-    await importCodes(invCtx(f), v.id, { payloadKind: "CODE", codes: [{ value: "CONC-ORIG-0001", expiresAt: soon }] });
+    await importCodes(invCtx(f), v.id, { payloadKind: "CODE", codes: [{ code: "CONC-ORIG-0001", expiresAt: soon }] });
     const origId = (await f.t.pool.query("select id from digital_codes where variant_id = $1", [v.id])).rows[0].id as string;
 
     f.clock.advance(60_000);

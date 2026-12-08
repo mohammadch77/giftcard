@@ -60,8 +60,8 @@ describe("migration 0030/0031 on a populated database (0029 baseline)", () => {
          values ('${id(8)}', '${id(7)}', 'LEGACY-GC-V', 'Legacy GC V', 'AUTO_CODE', 500000, 'DRAFT', 'AVAILABLE', now(), now())`,
       );
       await c.query(
-        `insert into code_import_batches (id, variant_id, imported_by, total_count, imported_count, duplicate_count, created_at)
-         values ('${id(9)}', '${id(8)}', 'legacy-admin', 1, 1, 0, now())`,
+        `insert into inventory_batches (id, variant_id, code_count, duplicate_count, created_by, created_at)
+         values ('${id(9)}', '${id(8)}', 1, 0, 'legacy-admin', now())`,
       );
       await c.query(
         `insert into digital_codes (id, variant_id, batch_id, code_fp, hmac_version, payload_kind, sealed, status, created_at, updated_at)
@@ -107,6 +107,19 @@ describe("migration 0030/0031 on a populated database (0029 baseline)", () => {
     // 4. B2-LEGAL: publishing the legacy GAME_ACCOUNT product fails closed until clearance is recorded
     expect(await err("select catalog_game_account_legally_cleared()")).toBe("ok");
     expect((await q<{ c: boolean }>("select catalog_game_account_legally_cleared() as c"))[0]!.c).toBe(false);
-    expect(await err("update products set status = 'PUBLISHED' where id = $1", [id(5)])).toBe("PC003");
+    const pubClient = await t.pool.connect();
+    let pubCode: string | undefined = "ok";
+    try {
+      await pubClient.query("begin");
+      await pubClient.query("select set_config('app.actor_id', 'test-admin', true), set_config('app.reason', 'attempt publish without clearance', true)");
+      await pubClient.query("update products set status = 'PUBLISHED' where id = $1", [id(5)]);
+      await pubClient.query("commit");
+    } catch (e) {
+      await pubClient.query("rollback");
+      pubCode = pgCode(e);
+    } finally {
+      pubClient.release();
+    }
+    expect(pubCode).toBe("PC003");
   });
 });

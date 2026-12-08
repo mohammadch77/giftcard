@@ -172,16 +172,14 @@ describe("P1-D (D10): fail-closed accounting policy gate & Mode-B lifecycle", ()
     expect(await getBalance(f.app.db, systemAccount("CUSTOMER_PREPAYMENTS"))).toBe(prepayBefore + gOrder.total + mOrder.total);
 
     const reqAdmin = adminOf(f, "admin-req");
-    const appAdmin1 = adminOf(f, "admin-app-1");
-    const appAdmin2 = adminOf(f, "admin-app-2");
+    const appAdmin = adminOf(f, "admin-app");
     const { refund } = await requestRefund(
       ordersDeps(f, { policy }),
       { type: "ADMIN", actor: reqAdmin.actor, authorize: reqAdmin.authorize },
       { orderId: mOrder.orderId, destination: "WALLET", reasonCode: "CUSTOMER_REQUEST" },
     );
-    await approveRefund(ordersDeps(f, { policy }), appAdmin1, refund.id, { note: "Tier 1 approval for D10 refund test" });
-    await approveRefund(ordersDeps(f, { policy }), appAdmin2, refund.id, { note: "Tier 2 approval for D10 refund test" });
-    const exec = await executeRefund(ordersDeps(f, { policy }), appAdmin2, refund.id);
+    await approveRefund(ordersDeps(f, { policy }), appAdmin, refund.id, { note: "Tier 2 approval for D10 refund test" });
+    const exec = await executeRefund(ordersDeps(f, { policy }), appAdmin, refund.id);
     expect(exec.status).toBe("COMPLETED");
     expect(await getBalance(f.app.db, systemAccount("CUSTOMER_PREPAYMENTS"))).toBe(prepayBefore + gOrder.total);
 

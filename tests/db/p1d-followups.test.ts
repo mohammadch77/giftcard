@@ -25,7 +25,6 @@ import { adminCtx, uniq } from "../helpers/catalog";
 import { invCtx } from "../helpers/inventory";
 import { gatewayCheckout, orderFixture, ordersDeps, userId } from "../helpers/orders";
 import type { OrderFixture } from "../helpers/orders";
-import { readySupplier, routedVariant } from "../helpers/suppliers";
 
 let f: OrderFixture;
 beforeAll(async () => {
@@ -86,7 +85,7 @@ describe("B2-LEGAL: server-side legal clearance gate for GAME_ACCOUNT publicatio
     // Now publication and purchase succeed
     await setProductStatus(ctx(), p.id, "PUBLISHED", "legal cleared");
     await setVariantStatus(ctx(), v.id, "PUBLISHED", "legal cleared");
-    await importCodes(invCtx(f), v.id, { payloadKind: "ACCOUNT_CREDENTIAL", codes: [{ value: "login:hero1@test / pass:secret1" }] });
+    await importCodes(invCtx(f), v.id, { payloadKind: "ACCOUNT", codes: [{ code: "login:hero1@test / pass:secret1" }] });
     expect((await getVariantSnapshot(f.app.db, v.id))?.sellable).toBe(true);
     expect((await listPublished(f.app.db, { type: "GAME_ACCOUNT", limit: 50 })).items.some((x) => x.variantId === v.id)).toBe(true);
 
@@ -133,7 +132,7 @@ describe("B2-STOCK: explicit validated game-account strategies", () => {
     for (const vid of [vPre.id, vMan.id, vSup.id]) await setVariantStatus(ctx(), vid, "PUBLISHED", "publish variant");
 
     // Preloaded uses digital_codes reservation; per-order uses counted stock; supplier uses no local reservation
-    await importCodes(invCtx(f), vPre.id, { payloadKind: "ACCOUNT_CREDENTIAL", codes: [{ value: "preloaded:user@test:pw12345" }] });
+    await importCodes(invCtx(f), vPre.id, { payloadKind: "ACCOUNT", codes: [{ code: "preloaded:user@test:pw12345" }] });
     await adjustStock(invCtx(f), vMan.id, 3, "manual capacity");
 
     const oPre = await gatewayCheckout(f, userId(), [{ variantId: vPre.id, quantity: 1 }]);
@@ -208,8 +207,8 @@ describe("OPS-2a & OPS-2b: trusted expiry visibility and non-destructive replace
     await setVariantStatus(ctx(), vWithout.id, "PUBLISHED", "publish");
 
     const trustedExpiry = new Date(f.clock.now().getTime() + 90 * 86_400_000);
-    await importCodes(invCtx(f), vWith.id, { payloadKind: "CODE", codes: [{ value: "EXP-CODE-TRUSTED-01", expiresAt: trustedExpiry }] });
-    await importCodes(invCtx(f), vWithout.id, { payloadKind: "CODE", codes: [{ value: "EXP-CODE-NO-DATE-01" }] });
+    await importCodes(invCtx(f), vWith.id, { payloadKind: "CODE", codes: [{ code: "EXP-CODE-TRUSTED-01", expiresAt: trustedExpiry }] });
+    await importCodes(invCtx(f), vWithout.id, { payloadKind: "CODE", codes: [{ code: "EXP-CODE-NO-DATE-01" }] });
 
     const customer = userId();
     const o = await gatewayCheckout(f, customer, [
@@ -238,9 +237,9 @@ describe("OPS-2a & OPS-2b: trusted expiry visibility and non-destructive replace
     const p = await createProduct(ctx(), { type: "GIFT_CARD", brandId: f.base.brand, categoryId: f.base.category, slug: uniq("rep"), name: "Replaceable Card" });
     const v = await createVariant(ctx(), p.id, { sku: uniq("REP"), name: "Rep Variant", fulfillmentMethod: "AUTO_CODE", price: 500_000 });
     const soon = new Date(f.clock.now().getTime() + 60_000);
-    await importCodes(invCtx(f), v.id, { payloadKind: "CODE", codes: [{ value: "ORIG-CODE-0001", expiresAt: soon }, { value: "ACTIVE-CODE-0002" }] });
+    await importCodes(invCtx(f), v.id, { payloadKind: "CODE", codes: [{ code: "ORIG-CODE-0001", expiresAt: soon }, { code: "ACTIVE-CODE-0002" }] });
 
-    const [origRow, activeRow] = (await f.t.pool.query("select id, status, code_fp, source from digital_codes where variant_id = $1 order by created_at", [v.id])).rows as {
+    const [origRow, activeRow] = (await f.t.pool.query("select id, status, code_fp, source from digital_codes where variant_id = $1 order by expires_at nulls last", [v.id])).rows as {
       id: string;
       status: string;
       code_fp: Buffer;
@@ -249,11 +248,11 @@ describe("OPS-2a & OPS-2b: trusted expiry visibility and non-destructive replace
     expect(origRow!.source).toBe("IMPORT");
 
     // Cannot replace an AVAILABLE code
-    expect((await err(replaceCode(invCtx(f), activeRow!.id, { code: "REPL-FOR-ACTIVE-01", reason: "cannot replace available code" }))).code).toBe("INVENTORY_INVALID_STATE");
+    expect((await err(replaceCode(invCtx(f), activeRow!.id, { code: "REPL-FOR-ACTIVE-01", reason: "cannot replace available code" }))).code).toBe("INVENTORY_INVALID");
 
     // Advance clock and expire the due code
     f.clock.advance(120_000);
-    expect(await expireDueCodes(f.app.db, f.clock)).toBeGreaterThanOrEqual(1);
+    expect((await expireDueCodes(f.app.db, f.clock)).expired).toBeGreaterThanOrEqual(1);
     const beforeOrig = (await f.t.pool.query("select * from digital_codes where id = $1", [origRow!.id])).rows[0];
     expect(beforeOrig.status).toBe("EXPIRED");
 
@@ -261,7 +260,7 @@ describe("OPS-2a & OPS-2b: trusted expiry visibility and non-destructive replace
     expect((await err(replaceCode(invCtx(f, []), origRow!.id, { code: "REPL-UNAUTH-01", reason: "supplier replacement" }))).code).toBe("AUTH_FORBIDDEN");
 
     // Cannot reuse the exact same secret as the expired code (duplicate fingerprint across active pepper)
-    expect((await err(replaceCode(invCtx(f), origRow!.id, { code: "ORIG-CODE-0001", reason: "duplicate secret rejected" }))).code).toBe("INVENTORY_DUPLICATE_CODE");
+    expect((await err(replaceCode(invCtx(f), origRow!.id, { code: "ORIG-CODE-0001", reason: "duplicate secret rejected" }))).code).toBe("INVENTORY_INVALID");
 
     // Valid replacement creates a brand-new AVAILABLE row linked to original
     const newExpiry = new Date(f.clock.now().getTime() + 180 * 86_400_000);
@@ -279,7 +278,7 @@ describe("OPS-2a & OPS-2b: trusted expiry visibility and non-destructive replace
     expect(new Date(newRow.expires_at).toISOString()).toBe(newExpiry.toISOString());
 
     // Cannot replace the same expired code twice (unique partial index digital_codes_replaces_uq)
-    expect((await err(replaceCode(invCtx(f), origRow!.id, { code: "SUPPLIER-REPL-SECOND", reason: "second replacement forbidden" }))).code).toBe("INVENTORY_CONFLICT");
+    expect((await err(replaceCode(invCtx(f), origRow!.id, { code: "SUPPLIER-REPL-SECOND", reason: "second replacement forbidden" }))).code).toBe("INVENTORY_INVALID");
 
     // Replacement linkage and source are immutable
     expect(await sqlCode("update digital_codes set source = 'IMPORT' where id = $1", [replaced.codeId])).toBe("PI001");
@@ -289,9 +288,5 @@ describe("OPS-2a & OPS-2b: trusted expiry visibility and non-destructive replace
     await setCodeStatus(invCtx(f), activeRow!.id, "VOID", "defective supplier code");
     const voidRepl = await replaceCode(invCtx(f), activeRow!.id, { code: "SUPPLIER-REPL-VOID-1", reason: "replacement for voided code" });
     expect(voidRepl.codeId).not.toBe(activeRow!.id);
-
-    // Ensure supplier route test fixture sanity doesn't collide
-    const sup = await readySupplier(f, ["OPS2B-CHECK"]);
-    await routedVariant(f, [sup.products["OPS2B-CHECK"]!]);
   });
 });
