@@ -114,26 +114,26 @@ export interface SupplierListItem {
   name: string;
   adapterKey: string;
   status: string;
-  syncStatus: string | null;
-  lastSyncedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 /** List suppliers (ACTIVE-only when `activeOnly` is true). Never returns credentials. */
 export async function listSuppliers(db: Database, opts: { activeOnly?: boolean; limit?: number } = {}): Promise<SupplierListItem[]> {
   const limit = Math.min(Math.max(opts.limit ?? 100, 1), 200);
   const r = await db.execute(
-    sql`select id, key, name, adapter_key, status, last_sync_status, last_synced_at from suppliers
+    sql`select id, key, name, adapter_key, status, created_at, updated_at from suppliers
          ${opts.activeOnly ? sql`where status = 'ACTIVE'` : sql``}
          order by key limit ${limit}`,
   );
-  return (r.rows as { id: string; key: string; name: string; adapter_key: string; status: string; last_sync_status: string | null; last_synced_at: Date | string | null }[]).map((x) => ({
+  return (r.rows as { id: string; key: string; name: string; adapter_key: string; status: string; created_at: Date | string; updated_at: Date | string }[]).map((x) => ({
     id: x.id,
     key: x.key,
     name: x.name,
     adapterKey: x.adapter_key,
     status: x.status,
-    syncStatus: x.last_sync_status,
-    lastSyncedAt: x.last_synced_at === null ? null : x.last_synced_at instanceof Date ? x.last_synced_at : new Date(x.last_synced_at),
+    createdAt: x.created_at instanceof Date ? x.created_at : new Date(x.created_at),
+    updatedAt: x.updated_at instanceof Date ? x.updated_at : new Date(x.updated_at),
   }));
 }
 

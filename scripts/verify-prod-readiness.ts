@@ -24,11 +24,10 @@ async function main(): Promise<void> {
     // 1. Database connectivity
     await handle.db.execute(sql`select 1`);
 
-    // 2. DW-1 / TZ-1: verify Asia/Tehran has NO DST shift in July 2026 (fixed +03:30 = +12600s)
+    // 2. DW-1 / TZ-1: verify Asia/Tehran has NO DST shift in July 2026 (fixed +03:30)
     const tzRow = (
       await handle.db.execute(
-        sql`select extract(timezone from timestamptz '2026-07-01 12:00:00+00' at time zone 'Asia/Tehran') as offset_check,
-                   (timestamptz '2026-07-01 00:00:00+00' at time zone 'Asia/Tehran' - timestamp '2026-07-01 00:00:00') as diff`,
+        sql`select (timestamptz '2026-07-01 00:00:00+00' at time zone 'Asia/Tehran' - timestamp '2026-07-01 00:00:00')::text as diff`,
       )
     ).rows[0] as { diff: unknown };
     const diffStr = String(tzRow?.diff ?? "");
