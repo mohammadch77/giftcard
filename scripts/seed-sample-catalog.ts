@@ -178,7 +178,7 @@ async function main(): Promise<void> {
   try {
     const ownerRes = await handle.db.execute(
       sql`select u.id from users u join user_roles ur on ur.user_id = u.id join roles r on r.id = ur.role_id
-           where r.code = 'OWNER' and u.status = 'ACTIVE' order by u.created_at asc limit 1`,
+           where r.name = 'owner' and ur.revoked_at is null and u.status = 'ACTIVE' order by u.created_at asc limit 1`,
     );
     const ownerId = (ownerRes.rows[0] as { id?: string } | undefined)?.id;
     if (!ownerId) {
