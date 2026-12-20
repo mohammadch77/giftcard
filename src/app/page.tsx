@@ -2,11 +2,21 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CartIcon, GamepadIcon, KeyIcon, ShieldIcon, WalletIcon } from "@/ui/components/Icons";
+import { tomanToRial } from "@/platform/money";
+import {
+  Interactive3DGiftCard,
+  MiniGiftCardHeader,
+  formatFaceValue,
+  getBrandTheme,
+  regionLabel,
+} from "@/ui/components/BrandVisuals";
+import { CartDrawer } from "@/ui/components/CartDrawer";
+import type { CartQuoteView } from "@/ui/components/CartDrawer";
+import { CartIcon, CheckCircleIcon, KeyIcon, SearchIcon, ShieldIcon, ZapIcon } from "@/ui/components/Icons";
 import { formatTomanFromRial, useLocale } from "@/ui/components/LocaleProvider";
-import { SpotlightCard, StatusBadge, TopNav } from "@/ui/components/Primitives";
+import { SpotlightCard, StoreFooter, TopNav } from "@/ui/components/Primitives";
 
-interface CatalogItem {
+interface CatalogVariant {
   variantId: string;
   productId: string;
   productSlug: string;
@@ -16,51 +26,66 @@ interface CatalogItem {
   sku: string;
   name: string;
   regionCode: string | null;
+  faceValue: number | null;
+  faceCurrency: string | null;
+  durationDays: number | null;
   fulfillmentMethod: string;
-  accountStrategy: string | null;
-  game: { slug: string; name: string } | null;
-  platform: { slug: string; name: string } | null;
   availability: string;
+  priceRial: number;
+  originalPriceRial: number;
+  onSale: boolean;
+  discountPercent: number;
 }
 
-interface CartQuote {
-  pricingVersion: string;
-  subtotal: number;
-  lines: { variantId: string; quantity: number; unitPrice: number; lineTotal: number; onSale: boolean; snapshot: CatalogItem }[];
+interface ProductGroup {
+  productId: string;
+  productSlug: string;
+  productName: string;
+  productType: string;
+  brand: { slug: string; name: string };
+  variants: CatalogVariant[];
+  minPriceRial: number;
+  maxDiscountPercent: number;
+  regions: string[];
 }
 
-const TYPE_FILTERS = [
-  { id: "", fa: "همه محصولات", en: "All Catalog" },
-  { id: "GIFT_CARD", fa: "گیفت‌کارت", en: "Gift Cards" },
-  { id: "GAME_ACCOUNT", fa: "اکانت بازی", en: "Game Accounts" },
-  { id: "GAME_SUBSCRIPTION", fa: "اشتراک گیمینگ", en: "Game Subscriptions" },
-  { id: "STREAMING_SUBSCRIPTION", fa: "استریمینگ", en: "Streaming" },
-  { id: "DIGITAL_SERVICE", fa: "خدمات دیجیتال", en: "Digital Services" },
-];
+function variantChipLabel(v: CatalogVariant): string {
+  const face = formatFaceValue(v.faceValue, v.faceCurrency);
+  if (face) return v.regionCode ? `${face} · ${v.regionCode}` : face;
+  return v.name;
+}
 
 export default function StorefrontPage() {
   const { locale, t } = useLocale();
-  const [items, setItems] = useState<CatalogItem[]>([]);
+  const [variants, setVariants] = useState<CatalogVariant[]>([]);
   const [loading, setLoading] = useState(true);
-  const [typeFilter, setTypeFilter] = useState("");
+
   const [search, setSearch] = useState("");
+  const [brandFilter, setBrandFilter] = useState("");
+  const [regionFilter, setRegionFilter] = useState("");
+  const [sortBy, setSortBy] = useState<"popular" | "price_asc" | "price_desc" | "discount">("popular");
+  const [minToman, setMinToman] = useState("");
+  const [maxToman, setMaxToman] = useState("");
+
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [selectedByProduct, setSelectedByProduct] = useState<Record<string, string>>({});
+
   const [cart, setCart] = useState<Record<string, number>>({});
-  const [quote, setQuote] = useState<CartQuote | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [quote, setQuote] = useState<CartQuoteView | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"GATEWAY" | "WALLET">("GATEWAY");
+  const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ limit: "48" });
-    if (typeFilter) params.set("type", typeFilter);
-    if (search.trim()) params.set("q", search.trim());
-    fetch(`/api/catalog/products?${params.toString()}`, { credentials: "include" })
+    fetch("/api/catalog/products?limit=100", { credentials: "include" })
       .then((r) => (r.ok ? r.json() : { items: [] }))
       .then((d) => {
-        if (active) setItems(Array.isArray(d.items) ? d.items : []);
+        if (active) setVariants(Array.isArray(d.items) ? d.items : []);
       })
       .catch(() => {
-        if (active) setItems([]);
+        if (active) setVariants([]);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -68,12 +93,109 @@ export default function StorefrontPage() {
     return () => {
       active = false;
     };
-  }, [typeFilter, search]);
+  }, []);
+
+  const allBrands = useMemo(() => {
+    const map = new Map<string, { slug: string; name: string }>();
+    for (const v of variants) {
+      if (!map.has(v.brand.slug)) map.set(v.brand.slug, v.brand);
+    }
+    return Array.from(map.values());
+  }, [variants]);
+
+  const allRegions = useMemo(() => {
+    const set = new Set<string>();
+    for (const v of variants) {
+      if (v.regionCode) set.add(v.regionCode.toUpperCase());
+    }
+    return Array.from(set).sort();
+  }, [variants]);
+
+  const allProductGroups = useMemo<ProductGroup[]>(() => {
+    const map = new Map<string, ProductGroup>();
+    for (const v of variants) {
+      const existing = map.get(v.productSlug);
+      if (!existing) {
+        map.set(v.productSlug, {
+          productId: v.productId,
+          productSlug: v.productSlug,
+          productName: v.productName,
+          productType: v.productType,
+          brand: v.brand,
+          variants: [v],
+          minPriceRial: v.priceRial,
+          maxDiscountPercent: v.discountPercent,
+          regions: v.regionCode ? [v.regionCode.toUpperCase()] : [],
+        });
+      } else {
+        existing.variants.push(v);
+        if (v.priceRial < existing.minPriceRial) existing.minPriceRial = v.priceRial;
+        if (v.discountPercent > existing.maxDiscountPercent) existing.maxDiscountPercent = v.discountPercent;
+        if (v.regionCode && !existing.regions.includes(v.regionCode.toUpperCase())) {
+          existing.regions.push(v.regionCode.toUpperCase());
+        }
+      }
+    }
+    for (const g of map.values()) {
+      g.variants.sort((a, b) => (a.faceValue ?? a.priceRial) - (b.faceValue ?? b.priceRial));
+    }
+    return Array.from(map.values());
+  }, [variants]);
+
+  const featuredProducts = useMemo(() => allProductGroups.slice(0, 5), [allProductGroups]);
+  const safeHeroIdx = featuredProducts.length > 0 ? heroIndex % featuredProducts.length : 0;
+  const heroProduct = featuredProducts[safeHeroIdx] ?? null;
+
+  const getSelectedVariant = (group: ProductGroup): CatalogVariant => {
+    const pickedId = selectedByProduct[group.productSlug];
+    return group.variants.find((v) => v.variantId === pickedId) ?? group.variants[0]!;
+  };
+
+  const heroVariant = heroProduct ? getSelectedVariant(heroProduct) : null;
+
+  const filteredGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const minR = /^\d+$/.test(minToman.trim()) ? Number(tomanToRial(Number(minToman.trim()))) : null;
+    const maxR = /^\d+$/.test(maxToman.trim()) ? Number(tomanToRial(Number(maxToman.trim()))) : null;
+
+    const list = allProductGroups
+      .map((g) => {
+        if (brandFilter && g.brand.slug !== brandFilter) return null;
+        if (q) {
+          const hit =
+            g.productName.toLowerCase().includes(q) ||
+            g.brand.name.toLowerCase().includes(q) ||
+            g.brand.slug.toLowerCase().includes(q) ||
+            g.variants.some((v) => v.name.toLowerCase().includes(q) || (v.regionCode?.toLowerCase().includes(q) ?? false));
+          if (!hit) return null;
+        }
+        const matchingVariants = g.variants.filter((v) => {
+          if (regionFilter && (v.regionCode ?? "").toUpperCase() !== regionFilter) return false;
+          if (minR !== null && v.priceRial < minR) return false;
+          if (maxR !== null && v.priceRial > maxR) return false;
+          return true;
+        });
+        if (matchingVariants.length === 0) return null;
+        return {
+          ...g,
+          variants: matchingVariants,
+          minPriceRial: Math.min(...matchingVariants.map((v) => v.priceRial)),
+          maxDiscountPercent: Math.max(...matchingVariants.map((v) => v.discountPercent)),
+        };
+      })
+      .filter((x): x is ProductGroup => x !== null);
+
+    if (sortBy === "price_asc") list.sort((a, b) => a.minPriceRial - b.minPriceRial);
+    else if (sortBy === "price_desc") list.sort((a, b) => b.minPriceRial - a.minPriceRial);
+    else if (sortBy === "discount") list.sort((a, b) => b.maxDiscountPercent - a.maxDiscountPercent || a.minPriceRial - b.minPriceRial);
+    return list;
+  }, [allProductGroups, brandFilter, regionFilter, search, minToman, maxToman, sortBy]);
 
   const cartLines = useMemo(
-    () => Object.entries(cart).filter(([, q]) => q > 0).map(([variantId, quantity]) => ({ variantId, quantity })),
+    () => Object.entries(cart).filter(([, qty]) => qty > 0).map(([variantId, quantity]) => ({ variantId, quantity })),
     [cart],
   );
+  const cartCount = useMemo(() => cartLines.reduce((sum, l) => sum + l.quantity, 0), [cartLines]);
 
   useEffect(() => {
     if (cartLines.length === 0) return;
@@ -96,10 +218,10 @@ export default function StorefrontPage() {
     };
   }, [cartLines]);
 
-  const activeQuote = cartLines.length === 0 ? null : quote;
-
-  const addToCart = (variantId: string) => {
+  const addToCart = (variantId: string, openDrawer = true) => {
     setCart((prev) => ({ ...prev, [variantId]: Math.min((prev[variantId] ?? 0) + 1, 20) }));
+    setFeedback(null);
+    if (openDrawer) setCartOpen(true);
   };
 
   const updateQty = (variantId: string, delta: number) => {
@@ -116,234 +238,453 @@ export default function StorefrontPage() {
 
   const submitCheckout = async () => {
     if (cartLines.length === 0) return;
+    setSubmitting(true);
     setFeedback(null);
-    const idempotencyKey = `web-${crypto.randomUUID()}`;
-    const res = await fetch("/api/checkout", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-      body: JSON.stringify({ paymentMethod, lines: cartLines }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setFeedback(data?.error?.message ?? t("خطا در ثبت سفارش (ابتدا وارد حساب کاربری شوید)", "Checkout failed (sign in first)"));
-      return;
+    try {
+      const idempotencyKey = `web-${crypto.randomUUID()}`;
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({ paymentMethod, lines: cartLines }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedback(
+          data?.error?.message ??
+            t("برای ثبت سفارش ابتدا وارد حساب کاربری خود شوید.", "Please sign in to your account to complete checkout."),
+        );
+        return;
+      }
+      setCart({});
+      setQuote(null);
+      setFeedback(
+        t(
+          `سفارش ${data.order?.number ?? ""} با موفقیت ثبت شد. برای پرداخت و دریافت کد به حساب کاربری بروید.`,
+          `Order ${data.order?.number ?? ""} placed successfully. Visit Account to complete payment and reveal your code.`,
+        ),
+      );
+    } finally {
+      setSubmitting(false);
     }
-    setCart({});
-    setQuote(null);
-    setFeedback(
-      t(
-        `سفارش ${data.order?.number ?? ""} ثبت شد. برای مشاهده وضعیت به حساب کاربری بروید.`,
-        `Order ${data.order?.number ?? ""} created. Visit your Account Dashboard to complete or reveal.`,
-      ),
-    );
   };
+
+  const resetFilters = () => {
+    setSearch("");
+    setBrandFilter("");
+    setRegionFilter("");
+    setMinToman("");
+    setMaxToman("");
+    setSortBy("popular");
+  };
+
+  const hasActiveFilters = Boolean(search || brandFilter || regionFilter || minToman || maxToman || sortBy !== "popular");
 
   return (
     <>
-      <TopNav active="store" />
+      <TopNav active="store" cartCount={cartCount} onCartClick={() => setCartOpen(true)} />
+
       <div className="gs-container">
-        {/* Luxury Hero Section */}
-        <section className="gs-hero" style={{ marginBlockEnd: "1.75rem" }}>
+        {/* Hero Stage: 3D Floating Card Capsule + Instant Configurator (GIFTPRO + Glu + Giftify) */}
+        <section className="gs-hero-stage">
+          <div className="gs-hero-capsule">
+            {heroProduct && heroVariant ? (
+              <Interactive3DGiftCard
+                brandSlug={heroProduct.brand.slug}
+                brandName={heroProduct.brand.name}
+                regionCode={heroVariant.regionCode}
+                faceValue={heroVariant.faceValue}
+                faceCurrency={heroVariant.faceCurrency}
+                discountPercent={heroVariant.discountPercent}
+                showStack
+              />
+            ) : (
+              <Interactive3DGiftCard
+                brandSlug="playstation"
+                brandName="GiftStore"
+                regionCode="GLOBAL"
+                faceValue={50}
+                faceCurrency="USD"
+                showStack
+              />
+            )}
+          </div>
+
           <div>
             <span className="gs-hero-eyebrow">
-              <ShieldIcon size={15} />
-              <span>{t("تحویل رمزنگاری‌شده AES-256 · قیمت‌گذاری شفاف تومانی", "AES-256 Vault Delivery · Verified Toman Pricing")}</span>
+              <ZapIcon size={14} />
+              <span>{t("تحویل آنی کد اورجینال · قیمت لحظه‌ای تومانی", "Instant Authentic Codes · Live Toman Pricing")}</span>
             </span>
-            <h1 className="gs-hero-title">
-              {t("فروشگاه لوکس گیفت‌کارت، اشتراک و محصولات گیمینگ", "Dark Luxury Vault for Gaming Gift Cards & Subscriptions")}
-            </h1>
-            <p className="gs-hero-sub">
-              {t(
-                "کدهای دیجیتال، اشتراک‌های پریمیوم و اکانت‌های بررسی‌شده با تحویل امن داخل پنل کاربری، دفترکل حسابداری دوطرفه و نظارت دقیق عملیاتی.",
-                "Instant encrypted gift cards, curated subscriptions, and verified digital assets — delivered inside your zero-leak on-site reveal vault.",
-              )}
-            </p>
-            <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-              <a href="#catalog" className="gs-btn gs-btn-primary">
-                <GamepadIcon size={17} />
-                <span>{t("مشاهده کاتالوگ", "Explore Catalog")}</span>
-              </a>
-              <Link href="/account" className="gs-btn gs-btn-cyan">
-                <KeyIcon size={16} />
-                <span>{t("ورود و دریافت کدها", "Sign In & Vault")}</span>
-              </Link>
-            </div>
-          </div>
 
-          {/* Display Cards Stack */}
-          <div className="gs-display-stack">
-            <div className="gs-display-card">
-              <StatusBadge tone="violet"><KeyIcon size={15} /></StatusBadge>
-              <div>
-                <strong style={{ display: "block", marginBlockEnd: "0.25rem" }}>{t("نمایش امن فقط در پنل (B7)", "On-Site Reveal Vault (B7)")}</strong>
-                <span style={{ color: "var(--gs-muted)", fontSize: "0.84rem" }}>
-                  {t("کدها هرگز از طریق پیامک ارسال نمی‌شوند؛ با ثبت لاگ امنیتی فقط برای مالک نمایش داده می‌شوند.", "Codes never travel over SMS — revealed strictly to the verified owner with audit logging.")}
-                </span>
-              </div>
-            </div>
-            <div className="gs-display-card">
-              <StatusBadge tone="cyan"><WalletIcon size={15} /></StatusBadge>
-              <div>
-                <strong style={{ display: "block", marginBlockEnd: "0.25rem" }}>{t("کیف پول امن با سقف روزانه (B5)", "Ledger-Backed Wallet (B5)")}</strong>
-                <span style={{ color: "var(--gs-muted)", fontSize: "0.84rem" }}>
-                  {t("نگهداری دقیق ریالی، نمایش تومانی و تایید دوامضایی برای هرگونه تعدیل مالی.", "Integer-Rial append-only double-entry ledger with Asia/Tehran daily limits.")}
-                </span>
-              </div>
-            </div>
-            <div className="gs-display-card">
-              <StatusBadge tone="success"><ShieldIcon size={15} /></StatusBadge>
-              <div>
-                <strong style={{ display: "block", marginBlockEnd: "0.25rem" }}>{t("شفافیت تاریخ انقضا (OPS-2a)", "Trusted Expiry Visibility (OPS-2a)")}</strong>
-                <span style={{ color: "var(--gs-muted)", fontSize: "0.84rem" }}>
-                  {t("تاریخ انقضای معتبر تامین‌کننده شفاف نمایش داده می‌شود و هرگز تاریخ جعلی تولید نمی‌شود.", "Supplier-provided expiry dates are shown accurately — never inferred or invented.")}
-                </span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Bento Grid Categories */}
-        <section className="gs-bento" style={{ marginBlockEnd: "2rem" }}>
-          <SpotlightCard className="gs-span-6">
-            <StatusBadge tone="violet">{t("تحویل آنی خودکار", "Instant Auto-Code")}</StatusBadge>
-            <h2 style={{ margin: "0.65rem 0 0.35rem", fontSize: "1.2rem" }}>{t("گیفت‌کارت‌های بین‌المللی", "Global Gaming Gift Cards")}</h2>
-            <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.88rem" }}>
-              {t("Steam، PlayStation، Xbox، Nintendo و ریجن‌های متنوع با رزرو اتمیک موجودی.", "Atomic inventory reservation with verified stock and instant vault reveal.")}
-            </p>
-          </SpotlightCard>
-          <SpotlightCard className="gs-span-6">
-            <StatusBadge tone="cyan">{t("تایید دوامضایی و قانونی", "Governed Fulfillment")}</StatusBadge>
-            <h2 style={{ margin: "0.65rem 0 0.35rem", fontSize: "1.2rem" }}>{t("اشتراک‌های گیمینگ و استریمینگ", "Gaming & Streaming Subscriptions")}</h2>
-            <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.88rem" }}>
-              {t("فعال‌سازی دستی تخصصی یا تامین‌کننده مستقیم بدون هیچ‌گونه قیمت‌گذاری سمت کلاینت.", "Managed manual or multi-supplier fulfillment with server-side authoritative quotes.")}
-            </p>
-          </SpotlightCard>
-        </section>
-
-        {/* Catalog & Live Cart */}
-        <section id="catalog" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) min(340px, 100%)", gap: "1.5rem", alignItems: "start" }}>
-          <div>
-            <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center", marginBlockEnd: "1rem" }}>
-              <input
-                className="gs-input"
-                style={{ maxWidth: "280px" }}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("جستجو در محصولات، برند یا بازی...", "Search products, brand, or game...")}
-              />
-              <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                {TYPE_FILTERS.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    className={`gs-btn ${typeFilter === f.id ? "gs-btn-primary" : ""}`}
-                    style={{ padding: "0.45rem 0.8rem", fontSize: "0.82rem" }}
-                    onClick={() => setTypeFilter(f.id)}
-                  >
-                    {t(f.fa, f.en)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {loading ? (
-              <div className="gs-card" style={{ color: "var(--gs-muted)" }}>{t("در حال بارگذاری کاتالوگ...", "Loading live catalog...")}</div>
-            ) : items.length === 0 ? (
-              <SpotlightCard>
-                <h3 style={{ margin: "0 0 0.4rem" }}>{t("هنوز محصول منتشرشده‌ای در کاتالوگ نیست", "No published variants in catalog yet")}</h3>
-                <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.88rem" }}>
+            {heroProduct && heroVariant ? (
+              <>
+                <h1 className="gs-hero-title">{heroProduct.productName}</h1>
+                <p className="gs-hero-sub">
                   {t(
-                    "مالک فروشگاه می‌تواند از پنل مدیریت (مسیر /admin) محصولات واقعی را تعریف و منتشر کند. هیچ داده جعلی یا پیش‌فرضی هاردکد نشده است (B1).",
-                    "No launch products are hardcoded (B1). Store staff can create and publish real products from the Admin Console (/admin).",
+                    `${heroProduct.regions.length > 1 ? "موجود در ریجن‌های متنوع" : regionLabel(heroVariant.regionCode, "fa")} · تحویل فوری داخل پنل بلافاصله پس از پرداخت.`,
+                    `${heroProduct.regions.length > 1 ? "All popular regions available" : regionLabel(heroVariant.regionCode, "en")} · Instant digital delivery straight to your account.`,
                   )}
                 </p>
-              </SpotlightCard>
+
+                <div style={{ display: "grid", gap: "0.75rem", marginBlockEnd: "1.25rem", maxWidth: "420px" }}>
+                  <label style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--gs-muted)" }}>
+                    {t("انتخاب مبلغ و ریجن", "Choose your configuration")}
+                    <select
+                      className="gs-select"
+                      style={{ marginBlockStart: "0.35rem" }}
+                      value={heroVariant.variantId}
+                      onChange={(e) =>
+                        setSelectedByProduct((prev) => ({ ...prev, [heroProduct.productSlug]: e.target.value }))
+                      }
+                    >
+                      {heroProduct.variants.map((v) => (
+                        <option key={v.variantId} value={v.variantId}>
+                          {v.name} {v.regionCode ? `(${v.regionCode})` : ""} — {formatTomanFromRial(v.priceRial, locale)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="gs-btn gs-btn-primary"
+                    style={{ padding: "0.78rem 1.65rem", fontSize: "0.94rem" }}
+                    onClick={() => addToCart(heroVariant.variantId, true)}
+                  >
+                    <CartIcon size={17} />
+                    <span>{t("افزودن به سبد خرید", "Add to Cart")}</span>
+                  </button>
+
+                  <Link
+                    href={`/products/${heroProduct.productSlug}`}
+                    className="gs-btn"
+                    style={{ padding: "0.75rem 1.35rem", fontSize: "0.9rem" }}
+                  >
+                    {t("جزئیات محصول", "View Details")}
+                  </Link>
+
+                  <div style={{ display: "flex", flexDirection: "column" }}>
+                    {heroVariant.onSale && (
+                      <span className="gs-price-old">{formatTomanFromRial(heroVariant.originalPriceRial, locale)}</span>
+                    )}
+                    <span className="gs-price-now" style={{ fontSize: "1.28rem" }}>
+                      {formatTomanFromRial(heroVariant.priceRial, locale)}
+                    </span>
+                    {heroVariant.discountPercent > 0 && (
+                      <span style={{ fontSize: "0.74rem", fontWeight: 800, color: "var(--gs-success)" }}>
+                        {t(`${heroVariant.discountPercent}٪ تخفیف ویژه`, `${heroVariant.discountPercent}% Off`)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </>
             ) : (
-              <div className="gs-grid-cards">
-                {items.map((item) => (
-                  <SpotlightCard key={item.variantId}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBlockEnd: "0.5rem" }}>
-                      <StatusBadge tone="violet">{item.brand.name}</StatusBadge>
-                      <StatusBadge tone="cyan">{item.fulfillmentMethod}</StatusBadge>
-                    </div>
-                    <h3 style={{ margin: "0.25rem 0", fontSize: "1.02rem" }}>{item.productName}</h3>
-                    <p style={{ margin: "0 0 0.85rem", color: "var(--gs-muted)", fontSize: "0.85rem" }}>
-                      {item.name}
-                      {item.regionCode ? ` · ${item.regionCode}` : ""}
-                      {item.platform ? ` · ${item.platform.name}` : ""}
-                    </p>
-                    <button type="button" className="gs-btn gs-btn-primary" style={{ width: "100%" }} onClick={() => addToCart(item.variantId)}>
-                      <CartIcon size={16} />
-                      <span>{t("افزودن به سبد", "Add to Cart")}</span>
-                    </button>
-                  </SpotlightCard>
-                ))}
-              </div>
+              <>
+                <h1 className="gs-hero-title">{t("خرید آنی گیفت‌کارت‌های گیمینگ و دیجیتال", "Instant Digital Gift Cards")}</h1>
+                <p className="gs-hero-sub">
+                  {t(
+                    "استیم، پلی‌استیشن، ایکس‌باکس، اپل، گوگل‌پلی و ریزر گلد با تضمین اصالت و تحویل فوری.",
+                    "Steam, PlayStation, Xbox, Apple, Google Play, and Razer Gold delivered instantly.",
+                  )}
+                </p>
+                <a href="#catalog" className="gs-btn gs-btn-primary">
+                  {t("مشاهده گیفت‌کارت‌ها", "Browse Gift Cards")}
+                </a>
+              </>
             )}
           </div>
 
-          {/* Authoritative Server-Quoted Cart */}
-          <aside className="gs-card" style={{ position: "sticky", top: "82px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBlockEnd: "0.9rem" }}>
-              <strong style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
-                <CartIcon size={18} />
-                <span>{t("سبد خرید (استعلام سرور)", "Cart (Server Quote)")}</span>
-              </strong>
-              <StatusBadge tone="violet">{cartLines.reduce((a, b) => a + b.quantity, 0)}</StatusBadge>
+          {featuredProducts.length > 1 && (
+            <div className="gs-hero-dots" aria-label={t("اسلایدر محصولات ویژه", "Featured products switcher")}>
+              {featuredProducts.map((p, idx) => (
+                <button
+                  key={p.productSlug}
+                  type="button"
+                  className="gs-hero-dot"
+                  data-active={idx === safeHeroIdx}
+                  onClick={() => setHeroIndex(idx)}
+                  title={p.productName}
+                  aria-label={p.productName}
+                />
+              ))}
             </div>
+          )}
+        </section>
 
-            {cartLines.length === 0 ? (
-              <p style={{ color: "var(--gs-muted)", fontSize: "0.85rem", margin: 0 }}>
-                {t("سبد خرید شما خالی است. قیمت نهایی همیشه از سمت سرور محاسبه می‌شود.", "Your cart is empty. All totals are computed authoritatively server-side.")}
-              </p>
-            ) : (
-              <div style={{ display: "grid", gap: "0.75rem" }}>
-                {(activeQuote?.lines ?? []).map((line) => (
-                  <div key={line.variantId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem" }}>
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{line.snapshot.productName}</div>
-                      <div style={{ color: "var(--gs-muted)", fontSize: "0.78rem" }}>
-                        {line.snapshot.name} · {formatTomanFromRial(line.lineTotal, locale)}
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: "0.3rem", alignItems: "center" }}>
-                      <button type="button" className="gs-btn" style={{ padding: "0.2rem 0.55rem" }} onClick={() => updateQty(line.variantId, -1)}>−</button>
-                      <span>{line.quantity}</span>
-                      <button type="button" className="gs-btn" style={{ padding: "0.2rem 0.55rem" }} onClick={() => updateQty(line.variantId, 1)}>+</button>
-                    </div>
-                  </div>
-                ))}
-
-                {activeQuote && (
-                  <div style={{ borderBlockStart: "1px solid var(--gs-border)", paddingBlockStart: "0.75rem", display: "flex", justifyContent: "space-between", fontWeight: 700 }}>
-                    <span>{t("جمع کل", "Total")}</span>
-                    <span style={{ color: "var(--gs-secondary)" }}>{formatTomanFromRial(activeQuote.subtotal, locale)}</span>
-                  </div>
-                )}
-
-                <label style={{ fontSize: "0.82rem", color: "var(--gs-muted)" }}>
-                  {t("روش پرداخت (بدون پرداخت ترکیبی — D6)", "Payment Method (Single Method — D6)")}
-                  <select className="gs-select" style={{ marginBlockStart: "0.35rem" }} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as "GATEWAY" | "WALLET")}>
-                    <option value="GATEWAY">{t("درگاه بانکی", "Bank Payment Gateway")}</option>
-                    <option value="WALLET">{t("کیف پول", "Wallet Balance")}</option>
-                  </select>
-                </label>
-
-                <button type="button" className="gs-btn gs-btn-primary" onClick={submitCheckout}>
-                  {t("ثبت سفارش امن", "Secure Checkout")}
+        {/* Quick Brand Chips */}
+        {allBrands.length > 0 && (
+          <div className="gs-brand-strip" style={{ marginBlockStart: "1.35rem" }}>
+            <button
+              type="button"
+              className="gs-brand-chip"
+              data-active={brandFilter === ""}
+              onClick={() => setBrandFilter("")}
+            >
+              <span>{t("همه برندها", "All Brands")}</span>
+            </button>
+            {allBrands.map((b) => {
+              const bt = getBrandTheme(b.slug);
+              return (
+                <button
+                  key={b.slug}
+                  type="button"
+                  className="gs-brand-chip"
+                  data-active={brandFilter === b.slug}
+                  onClick={() => setBrandFilter((cur) => (cur === b.slug ? "" : b.slug))}
+                >
+                  <span className="gs-brand-dot" style={{ background: bt.accent }} />
+                  <span>{b.name}</span>
                 </button>
-              </div>
-            )}
+              );
+            })}
+          </div>
+        )}
 
-            {feedback && (
-              <div style={{ marginBlockStart: "0.85rem", padding: "0.65rem 0.8rem", borderRadius: "10px", background: "rgba(139,92,246,0.14)", fontSize: "0.82rem" }}>
-                {feedback}
-              </div>
+        {/* GIFTPRO Frosted Filter Bar */}
+        <section id="catalog" className="gs-filter-bar" aria-label={t("فیلتر محصولات", "Catalog Filters")}>
+          <div className="gs-filter-field">
+            <span className="gs-filter-label">
+              <span>{t("جستجو", "Search")}</span>
+            </span>
+            <div style={{ position: "relative" }}>
+              <input
+                className="gs-input"
+                style={{ paddingInlineStart: "2.35rem" }}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("نام برند، بازی یا مبلغ...", "Search brand or card...")}
+              />
+              <span style={{ position: "absolute", top: "50%", insetInlineStart: "0.75rem", transform: "translateY(-50%)", color: "var(--gs-muted)", display: "inline-flex" }}>
+                <SearchIcon size={16} />
+              </span>
+            </div>
+          </div>
+
+          <div className="gs-filter-field">
+            <span className="gs-filter-label">{t("مرتب‌سازی", "Sort by")}</span>
+            <select
+              className="gs-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            >
+              <option value="popular">{t("محبوب‌ترین", "Popular")}</option>
+              <option value="price_asc">{t("ارزان‌ترین", "Lowest Price")}</option>
+              <option value="price_desc">{t("گران‌ترین", "Highest Price")}</option>
+              <option value="discount">{t("بیشترین تخفیف", "Biggest Discount")}</option>
+            </select>
+          </div>
+
+          <div className="gs-filter-field">
+            <span className="gs-filter-label">{t("برند", "Brand")}</span>
+            <select className="gs-select" value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)}>
+              <option value="">{t("همه برندها", "All")}</option>
+              {allBrands.map((b) => (
+                <option key={b.slug} value={b.slug}>{b.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="gs-filter-field">
+            <span className="gs-filter-label">{t("ریجن", "Region")}</span>
+            <select className="gs-select" value={regionFilter} onChange={(e) => setRegionFilter(e.target.value)}>
+              <option value="">{t("همه ریجن‌ها", "All Regions")}</option>
+              {allRegions.map((r) => (
+                <option key={r} value={r}>{regionLabel(r, locale)}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="gs-filter-field">
+            <span className="gs-filter-label">
+              <span>{t("بازه قیمت (تومان)", "Price (Toman)")}</span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  style={{ border: "none", background: "none", color: "#FF443B", fontWeight: 800, fontSize: "0.74rem", cursor: "pointer", padding: 0 }}
+                >
+                  {t("پاک کردن", "Clear")}
+                </button>
+              )}
+            </span>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+              <input
+                className="gs-input"
+                inputMode="numeric"
+                value={minToman}
+                onChange={(e) => setMinToman(e.target.value.replace(/[^\d]/g, ""))}
+                placeholder={t("از", "Min")}
+              />
+              <input
+                className="gs-input"
+                inputMode="numeric"
+                value={maxToman}
+                onChange={(e) => setMaxToman(e.target.value.replace(/[^\d]/g, ""))}
+                placeholder={t("تا", "Max")}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", height: "41px" }}>
+            <span className="gs-badge" data-tone="violet">
+              {t(`${filteredGroups.length} محصول`, `${filteredGroups.length} Cards`)}
+            </span>
+          </div>
+        </section>
+
+        {/* Product Cards Grid */}
+        {loading ? (
+          <div className="gs-store-grid">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div key={n} className="gs-product-card" style={{ height: "330px", opacity: 0.55 }} />
+            ))}
+          </div>
+        ) : filteredGroups.length === 0 ? (
+          <SpotlightCard>
+            <h3 style={{ margin: "0 0 0.45rem" }}>
+              {hasActiveFilters
+                ? t("محصولی با این فیلتر پیدا نشد", "No gift cards match your filters")
+                : t("محصولات به‌زودی در فروشگاه منتشر می‌شوند", "Catalog products are coming soon")}
+            </h3>
+            <p style={{ margin: "0 0 1rem", color: "var(--gs-muted)", fontSize: "0.9rem" }}>
+              {hasActiveFilters
+                ? t("فیلترها را پاک کنید تا همه گیفت‌کارت‌های موجود نمایش داده شوند.", "Clear filters to explore all available gift cards.")
+                : t("به‌زودی جدیدترین گیفت‌کارت‌های اورجینال در دسترس قرار می‌گیرند.", "Fresh authentic gift cards will appear here shortly.")}
+            </p>
+            {hasActiveFilters && (
+              <button type="button" className="gs-btn gs-btn-primary" onClick={resetFilters}>
+                {t("نمایش همه محصولات", "Show All Products")}
+              </button>
             )}
-          </aside>
+          </SpotlightCard>
+        ) : (
+          <section className="gs-store-grid">
+            {filteredGroups.map((group) => {
+              const active = getSelectedVariant(group);
+              return (
+                <article key={group.productSlug} className="gs-product-card">
+                  <Link href={`/products/${group.productSlug}`} style={{ display: "block" }}>
+                    <MiniGiftCardHeader
+                      brandSlug={group.brand.slug}
+                      brandName={group.brand.name}
+                      regionCode={active.regionCode}
+                      faceValue={active.faceValue}
+                      faceCurrency={active.faceCurrency}
+                      discountPercent={active.discountPercent}
+                    />
+                  </Link>
+
+                  <div className="gs-product-body">
+                    <div>
+                      <Link href={`/products/${group.productSlug}`}>
+                        <h3 style={{ margin: "0 0 0.4rem", fontSize: "1.05rem", fontWeight: 800 }}>
+                          {group.productName}
+                        </h3>
+                      </Link>
+                      <span className="gs-avail-pill">
+                        <span className="gs-avail-dot" />
+                        <span>{t("موجود · تحویل آنی", "Available · Instant")}</span>
+                      </span>
+                    </div>
+
+                    <div className="gs-denom-row" role="group" aria-label={t("انتخاب مبلغ", "Select denomination")}>
+                      {group.variants.slice(0, 6).map((v) => (
+                        <button
+                          key={v.variantId}
+                          type="button"
+                          className="gs-denom-pill"
+                          data-active={v.variantId === active.variantId}
+                          onClick={() => setSelectedByProduct((prev) => ({ ...prev, [group.productSlug]: v.variantId }))}
+                        >
+                          {variantChipLabel(v)}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="gs-price-row">
+                      <div>
+                        {active.onSale && (
+                          <div className="gs-price-old">{formatTomanFromRial(active.originalPriceRial, locale)}</div>
+                        )}
+                        <div className="gs-price-now">{formatTomanFromRial(active.priceRial, locale)}</div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="gs-btn gs-btn-buy"
+                        onClick={() => addToCart(active.variantId, true)}
+                      >
+                        {t("خرید", "Buy")}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        )}
+
+        {/* How It Works — 3 Simple Steps */}
+        <section id="how-it-works" style={{ marginBlockStart: "3.5rem" }}>
+          <div style={{ textAlign: "center", marginBlockEnd: "1.75rem" }}>
+            <h2 style={{ margin: "0 0 0.4rem", fontSize: "1.6rem", fontWeight: 900 }}>
+              {t("خرید گیفت‌کارت در ۳ قدم ساده", "Get Your Gift Card in 3 Simple Steps")}
+            </h2>
+            <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.94rem" }}>
+              {t("سریع، مطمئن و بدون نیاز به کارت بانکی بین‌المللی", "Fast, secure, and delivered directly to your account vault")}
+            </p>
+          </div>
+
+          <div className="gs-bento">
+            <SpotlightCard className="gs-span-4">
+              <div style={{ width: "42px", height: "42px", borderRadius: "13px", background: "var(--gs-primary-soft)", color: "var(--gs-primary)", display: "grid", placeItems: "center", marginBlockEnd: "0.9rem" }}>
+                <CheckCircleIcon size={21} />
+              </div>
+              <h3 style={{ margin: "0 0 0.4rem", fontSize: "1.05rem" }}>{t("۱. انتخاب برند و مبلغ", "1. Pick Brand & Amount")}</h3>
+              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.87rem", lineHeight: 1.7 }}>
+                {t("برند، ریجن و مبلغ دلخواه گیفت‌کارت را انتخاب کرده و به سبد خرید اضافه کنید.", "Choose your favorite gaming or digital brand, region, and denomination.")}
+              </p>
+            </SpotlightCard>
+
+            <SpotlightCard className="gs-span-4">
+              <div style={{ width: "42px", height: "42px", borderRadius: "13px", background: "var(--gs-secondary-soft)", color: "var(--gs-secondary)", display: "grid", placeItems: "center", marginBlockEnd: "0.9rem" }}>
+                <ShieldIcon size={21} />
+              </div>
+              <h3 style={{ margin: "0 0 0.4rem", fontSize: "1.05rem" }}>{t("۲. پرداخت امن تومانی", "2. Fast Secure Payment")}</h3>
+              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.87rem", lineHeight: 1.7 }}>
+                {t("با کلیه کارت‌های عضو شتاب یا موجودی کیف پول، سفارش خود را در چند ثانیه تسویه کنید.", "Pay securely via local bank gateway or your instant wallet balance.")}
+              </p>
+            </SpotlightCard>
+
+            <SpotlightCard className="gs-span-4">
+              <div style={{ width: "42px", height: "42px", borderRadius: "13px", background: "rgba(16, 185, 129, 0.14)", color: "#10B981", display: "grid", placeItems: "center", marginBlockEnd: "0.9rem" }}>
+                <KeyIcon size={21} />
+              </div>
+              <h3 style={{ margin: "0 0 0.4rem", fontSize: "1.05rem" }}>{t("۳. تحویل آنی کد در پنل", "3. Instant Code Reveal")}</h3>
+              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.87rem", lineHeight: 1.7 }}>
+                {t("بلافاصله پس از پرداخت، کد اورجینال شما در بخش «سفارش‌های من» قابل مشاهده و کپی است.", "Reveal and copy your authentic code immediately inside your private vault.")}
+              </p>
+            </SpotlightCard>
+          </div>
         </section>
       </div>
+
+      <StoreFooter />
+
+      <CartDrawer
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        linesCount={cartCount}
+        quote={cartLines.length === 0 ? null : quote}
+        paymentMethod={paymentMethod}
+        onPaymentMethodChange={setPaymentMethod}
+        onUpdateQty={updateQty}
+        onCheckout={submitCheckout}
+        submitting={submitting}
+        feedback={feedback}
+      />
     </>
   );
 }

@@ -127,7 +127,7 @@ export default function CustomerAccountPage() {
     if (!r.ok) setMsg(d?.error?.message ?? t("ارسال کد ناموفق بود", "OTP request failed"));
     else {
       setOtpSent(true);
-      setMsg(t("کد تایید ارسال شد (در حالت تولید نیازمند پیکربندی ارائه‌دهنده پیامک X2 است).", "OTP requested (requires configured SMS provider X2 in production)."));
+      setMsg(t("درخواست ارسال کد تایید ثبت شد.", "Verification code requested."));
     }
   };
 
@@ -192,9 +192,9 @@ export default function CustomerAccountPage() {
   };
 
   const navItems: SidebarNavItem[] = [
-    { id: "orders", labelFa: "سفارش‌ها و خزانه کد", labelEn: "Orders & Reveal Vault", icon: <KeyIcon size={17} />, badge: orders.length },
+    { id: "orders", labelFa: "سفارش‌ها و کدهای من", labelEn: "Orders & Gift Codes", icon: <KeyIcon size={17} />, badge: orders.length },
     { id: "wallet", labelFa: "کیف پول (تومان)", labelEn: "Wallet (Toman)", icon: <WalletIcon size={17} /> },
-    { id: "notifications", labelFa: "اعلان‌های آماده تحویل", labelEn: "Ready Notices (B7)", icon: <BellIcon size={17} />, badge: notices.filter((n) => !n.readAt).length },
+    { id: "notifications", labelFa: "اعلان‌ها", labelEn: "Notifications", icon: <BellIcon size={17} />, badge: notices.filter((n) => !n.readAt).length },
   ];
 
   return (
@@ -203,10 +203,10 @@ export default function CustomerAccountPage() {
       {!me ? (
         <div className="gs-container" style={{ maxWidth: "480px" }}>
           <SpotlightCard>
-            <StatusBadge tone="violet"><ShieldIcon size={14} /> {t("ورود امن با موبایل (OTP)", "Mobile OTP Sign-In")}</StatusBadge>
-            <h1 style={{ margin: "0.75rem 0 0.4rem", fontSize: "1.35rem" }}>{t("حساب کاربری مشتریان", "Customer Account Vault")}</h1>
+            <StatusBadge tone="violet"><ShieldIcon size={14} /> {t("ورود سریع با شماره موبایل", "Mobile OTP Sign-In")}</StatusBadge>
+            <h1 style={{ margin: "0.75rem 0 0.4rem", fontSize: "1.35rem" }}>{t("ورود به حساب کاربری", "Sign In to GiftStore")}</h1>
             <p style={{ margin: "0 0 1.2rem", color: "var(--gs-muted)", fontSize: "0.86rem" }}>
-              {t("برای مدیریت سفارش‌ها، کیف پول و مشاهده امن کدهای دیجیتال وارد شوید.", "Sign in with mobile OTP to access orders, wallet, and your encrypted reveal vault.")}
+              {t("برای پیگیری سفارش‌ها، شارژ کیف پول و مشاهده کدهای خریداری‌شده وارد شوید.", "Sign in with mobile OTP to access your orders, wallet, and digital gift codes.")}
             </p>
             <div style={{ display: "grid", gap: "0.75rem" }}>
               <input className="gs-input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+98912..." dir="ltr" />

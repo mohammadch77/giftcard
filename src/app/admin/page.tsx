@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { tomanToRial } from "@/platform/money";
 import { ActivityIcon, BellIcon, GamepadIcon, KeyIcon, SettingsIcon, ShieldIcon, WalletIcon } from "@/ui/components/Icons";
 import { formatTomanFromRial, useLocale } from "@/ui/components/LocaleProvider";
 import { SidebarShell, SpotlightCard, StatusBadge, TopNav } from "@/ui/components/Primitives";
@@ -31,6 +32,34 @@ interface AdminSettingsData {
   refundThresholds: { version: number; values: { requiresTier2AboveRial: number; autoApprovalAllowed: boolean } } | null;
 }
 
+interface CatalogDirectory {
+  brands: { id: string; slug: string; name: string; status: string }[];
+  categories: { id: string; slug: string; name: string; status: string }[];
+  regions: { id: string; code: string; name: string }[];
+  products: {
+    id: string;
+    slug: string;
+    name: string;
+    type: string;
+    status: string;
+    brandName: string;
+    categoryName: string;
+    variants: {
+      id: string;
+      sku: string;
+      name: string;
+      regionCode: string | null;
+      faceValue: number | null;
+      faceCurrency: string | null;
+      fulfillmentMethod: string;
+      priceRial: number;
+      salePriceRial: number | null;
+      status: string;
+      availability: string;
+    }[];
+  }[];
+}
+
 export default function AdminConsolePage() {
   const { locale, t } = useLocale();
   const [me, setMe] = useState<StaffMe | null>(null);
@@ -49,6 +78,25 @@ export default function AdminConsolePage() {
   const [legalRef, setLegalRef] = useState("");
   const [legalNote, setLegalNote] = useState("");
 
+  // Store catalog & gift card code management state
+  const [catalogDir, setCatalogDir] = useState<CatalogDirectory | null>(null);
+  const [newBrandName, setNewBrandName] = useState("");
+  const [newBrandSlug, setNewBrandSlug] = useState("");
+  const [newProdName, setNewProdName] = useState("");
+  const [newProdSlug, setNewProdSlug] = useState("");
+  const [newProdBrandId, setNewProdBrandId] = useState("");
+  const [newProdCategoryId, setNewProdCategoryId] = useState("");
+  const [varProductId, setVarProductId] = useState("");
+  const [varSku, setVarSku] = useState("");
+  const [varName, setVarName] = useState("");
+  const [varRegionId, setVarRegionId] = useState("");
+  const [varFaceValue, setVarFaceValue] = useState("10");
+  const [varFaceCurrency, setVarFaceCurrency] = useState("USD");
+  const [varPriceToman, setVarPriceToman] = useState("850000");
+  const [varSaleToman, setVarSaleToman] = useState("");
+  const [importVariantId, setImportVariantId] = useState("");
+  const [importCodesText, setImportCodesText] = useState("");
+
   const loadMe = useCallback(async () => {
     const r = await fetch("/api/auth/me", { credentials: "include" });
     if (r.ok) setMe(await r.json());
@@ -56,13 +104,14 @@ export default function AdminConsolePage() {
   }, []);
 
   const loadOverview = useCallback(async () => {
-    const [ov, st, hd, rf, tk, sp] = await Promise.all([
+    const [ov, st, hd, rf, tk, sp, cat] = await Promise.all([
       fetch("/api/admin/overview", { credentials: "include" }),
       fetch("/api/admin/settings", { credentials: "include" }),
       fetch("/api/admin/orders/holds", { credentials: "include" }),
       fetch("/api/admin/refunds", { credentials: "include" }),
       fetch("/api/admin/fulfillment/tasks", { credentials: "include" }),
       fetch("/api/admin/suppliers", { credentials: "include" }),
+      fetch("/api/admin/catalog/meta", { credentials: "include" }),
     ]);
     if (ov.ok) setOverview(await ov.json());
     if (st.ok) setSettings(await st.json());
@@ -70,6 +119,7 @@ export default function AdminConsolePage() {
     if (rf.ok) setRefunds((await rf.json()).refunds ?? []);
     if (tk.ok) setTasks((await tk.json()).tasks ?? []);
     if (sp.ok) setSuppliers((await sp.json()).suppliers ?? []);
+    if (cat.ok) setCatalogDir(await cat.json());
   }, []);
 
   useEffect(() => {
@@ -97,7 +147,8 @@ export default function AdminConsolePage() {
       fetch("/api/admin/refunds", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/admin/fulfillment/tasks", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/admin/suppliers", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)),
-    ]).then(([ov, st, hd, rf, tk, sp]) => {
+      fetch("/api/admin/catalog/meta", { credentials: "include" }).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([ov, st, hd, rf, tk, sp, cat]) => {
       if (!active) return;
       if (ov) setOverview(ov);
       if (st) setSettings(st);
@@ -105,6 +156,7 @@ export default function AdminConsolePage() {
       if (rf) setRefunds(rf.refunds ?? []);
       if (tk) setTasks(tk.tasks ?? []);
       if (sp) setSuppliers(sp.suppliers ?? []);
+      if (cat) setCatalogDir(cat);
     }).catch(() => undefined);
     return () => {
       active = false;
@@ -165,6 +217,109 @@ export default function AdminConsolePage() {
     const d = await r.json().catch(() => ({}));
     setBanner(r.ok ? `B2-LEGAL updated: ${kind}` : d?.error?.message ?? "Legal clearance update failed");
     await loadOverview();
+  };
+
+  const createQuickBrand = async () => {
+    setBanner(null);
+    const r = await fetch("/api/admin/catalog/meta", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "brand", name: newBrandName.trim(), slug: newBrandSlug.trim().toLowerCase() }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setBanner(r.ok ? t("برند جدید ساخته شد.", "Brand created.") : d?.error?.message ?? "Failed");
+    if (r.ok) {
+      setNewBrandName("");
+      setNewBrandSlug("");
+      await loadOverview();
+    }
+  };
+
+  const createQuickProduct = async () => {
+    setBanner(null);
+    const r = await fetch("/api/admin/catalog/products", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "GIFT_CARD",
+        name: newProdName.trim(),
+        slug: newProdSlug.trim().toLowerCase(),
+        brandId: newProdBrandId || catalogDir?.brands[0]?.id,
+        categoryId: newProdCategoryId || catalogDir?.categories[0]?.id,
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setBanner(r.ok ? t("محصول جدید ایجاد شد (حالت پیش‌نویس).", "Product created (DRAFT).") : d?.error?.message ?? "Failed");
+    if (r.ok) {
+      setNewProdName("");
+      setNewProdSlug("");
+      await loadOverview();
+    }
+  };
+
+  const createQuickVariant = async () => {
+    setBanner(null);
+    const priceRial = Number(tomanToRial(Math.trunc(Number(varPriceToman))));
+    const saleRial = varSaleToman.trim() ? Number(tomanToRial(Math.trunc(Number(varSaleToman)))) : undefined;
+    const r = await fetch("/api/admin/catalog/variants", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: varProductId || catalogDir?.products[0]?.id,
+        sku: varSku.trim().toUpperCase(),
+        name: varName.trim(),
+        ...(varRegionId ? { regionId: varRegionId } : {}),
+        faceValue: Number(varFaceValue),
+        faceCurrency: varFaceCurrency.trim().toUpperCase(),
+        fulfillmentMethod: "AUTO_CODE",
+        price: priceRial,
+        ...(saleRial ? { salePrice: saleRial } : {}),
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setBanner(r.ok ? t("واریانت قیمت‌گذاری‌شده اضافه شد.", "Variant created.") : d?.error?.message ?? "Failed");
+    if (r.ok) {
+      setVarSku("");
+      setVarName("");
+      await loadOverview();
+    }
+  };
+
+  const togglePublish = async (kind: "product_status" | "variant_status", id: string, nextStatus: "PUBLISHED" | "DRAFT") => {
+    setBanner(null);
+    const body = kind === "product_status"
+      ? { action: kind, productId: id, status: nextStatus, reason: "Admin catalog storefront toggle" }
+      : { action: kind, variantId: id, status: nextStatus, reason: "Admin catalog storefront toggle" };
+    const r = await fetch("/api/admin/catalog/publish", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const d = await r.json().catch(() => ({}));
+    setBanner(r.ok ? t(`وضعیت به ${nextStatus} تغییر یافت.`, `Status changed to ${nextStatus}.`) : d?.error?.message ?? "Failed");
+    await loadOverview();
+  };
+
+  const submitImportCodes = async () => {
+    setBanner(null);
+    const lines = importCodesText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!importVariantId || lines.length === 0) {
+      setBanner(t("واریانت و حداقل یک کد وارد کنید.", "Select a variant and paste at least one code."));
+      return;
+    }
+    const r = await fetch("/api/admin/inventory/import", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variantId: importVariantId, payloadKind: "CODE", codes: lines, note: "Admin panel batch import" }),
+    });
+    const d = await r.json().catch(() => ({}));
+    setBanner(r.ok ? t(`${d.result?.inserted ?? lines.length} کد با رمزنگاری امن ذخیره شد.`, `Imported ${d.result?.inserted ?? lines.length} encrypted codes.`) : d?.error?.message ?? "Import failed");
+    if (r.ok) setImportCodesText("");
   };
 
   const navItems: SidebarNavItem[] = [
@@ -270,20 +425,155 @@ export default function AdminConsolePage() {
           )}
 
           {section === "catalog" && (
-            <SpotlightCard>
-              <h2 style={{ margin: "0 0 0.5rem" }}>{t("دروازه قانونی فروش اکانت بازی (B2-LEGAL)", "Game-Account Legal Clearance Gate (B2-LEGAL)")}</h2>
-              <p style={{ color: "var(--gs-muted)", fontSize: "0.86rem", margin: "0 0 1rem" }}>
-                {t("فقط پس از دریافت نظر مکتوب حقوقی ثبت شود. رکوردها فقط-افزودنی (append-only) و نیازمند Step-Up هستند.", "Record only after documented legal counsel review. Append-only and step-up protected.")}
-              </p>
-              <div style={{ display: "grid", gap: "0.75rem", maxWidth: "520px" }}>
-                <input className="gs-input" value={legalRef} onChange={(e) => setLegalRef(e.target.value)} placeholder="Legal Memo Reference (e.g. LEGAL-2026-01)" />
-                <textarea className="gs-textarea" rows={3} value={legalNote} onChange={(e) => setLegalNote(e.target.value)} placeholder="Detailed legal review note (min 10 chars)" />
-                <div style={{ display: "flex", gap: "0.6rem" }}>
-                  <button type="button" className="gs-btn gs-btn-primary" onClick={() => recordLegal("CLEARED")}>Record CLEARED</button>
-                  <button type="button" className="gs-btn gs-btn-danger" onClick={() => recordLegal("REVOKED")}>Record REVOKED</button>
-                </div>
+            <div style={{ display: "grid", gap: "1.25rem" }}>
+              {/* Product & Variant Directory */}
+              <SpotlightCard>
+                <h2 style={{ margin: "0 0 0.75rem" }}>{t("مدیریت گیفت‌کارت‌ها و انتشار در فروشگاه", "Storefront Gift Cards & Variants")}</h2>
+                {!catalogDir || catalogDir.products.length === 0 ? (
+                  <p style={{ color: "var(--gs-muted)", margin: 0 }}>{t("هنوز محصولی ثبت نشده است.", "No products created yet.")}</p>
+                ) : (
+                  <div style={{ display: "grid", gap: "0.85rem" }}>
+                    {catalogDir.products.map((p) => (
+                      <div key={p.id} style={{ padding: "0.85rem 1rem", borderRadius: "14px", background: "var(--gs-bg-elevated)", border: "1px solid var(--gs-border)" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBlockEnd: "0.55rem" }}>
+                          <div>
+                            <strong>{p.name}</strong> <span style={{ color: "var(--gs-muted)", fontSize: "0.8rem" }}>({p.brandName} · /{p.slug})</span>
+                          </div>
+                          <div style={{ display: "flex", gap: "0.45rem", alignItems: "center" }}>
+                            <StatusBadge tone={p.status === "PUBLISHED" ? "success" : "warn"}>{p.status}</StatusBadge>
+                            <button
+                              type="button"
+                              className="gs-btn gs-btn-cyan"
+                              style={{ padding: "0.28rem 0.7rem", fontSize: "0.76rem" }}
+                              onClick={() => togglePublish("product_status", p.id, p.status === "PUBLISHED" ? "DRAFT" : "PUBLISHED")}
+                            >
+                              {p.status === "PUBLISHED" ? t("پیش‌نویس", "Unpublish") : t("انتشار", "Publish")}
+                            </button>
+                          </div>
+                        </div>
+
+                        {p.variants.length > 0 && (
+                          <div style={{ display: "grid", gap: "0.35rem" }}>
+                            {p.variants.map((v) => (
+                              <div key={v.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", fontSize: "0.82rem", paddingBlock: "0.35rem", borderBlockStart: "1px solid var(--gs-border)" }}>
+                                <span>
+                                  <strong>{v.name}</strong> ({v.sku}{v.regionCode ? ` · ${v.regionCode}` : ""}) — {formatTomanFromRial(v.salePriceRial ?? v.priceRial, locale)}
+                                </span>
+                                <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                                  <StatusBadge tone={v.status === "PUBLISHED" ? "success" : "neutral"}>{v.status}</StatusBadge>
+                                  <button
+                                    type="button"
+                                    className="gs-btn"
+                                    style={{ padding: "0.22rem 0.6rem", fontSize: "0.74rem" }}
+                                    onClick={() => togglePublish("variant_status", v.id, v.status === "PUBLISHED" ? "DRAFT" : "PUBLISHED")}
+                                  >
+                                    {v.status === "PUBLISHED" ? t("توقف", "Hide") : t("انتشار", "Publish")}
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </SpotlightCard>
+
+              {/* Quick Creators: Brand, Product, Variant, Code Import */}
+              <div className="gs-bento">
+                <SpotlightCard className="gs-span-6">
+                  <h3 style={{ margin: "0 0 0.7rem" }}>{t("۱. افزودن برند جدید", "1. Add Brand")}</h3>
+                  <div style={{ display: "grid", gap: "0.55rem" }}>
+                    <input className="gs-input" value={newBrandName} onChange={(e) => setNewBrandName(e.target.value)} placeholder={t("نام برند (مثلاً PlayStation)", "Brand name")} />
+                    <input className="gs-input" value={newBrandSlug} onChange={(e) => setNewBrandSlug(e.target.value)} placeholder="slug (e.g. playstation)" dir="ltr" />
+                    <button type="button" className="gs-btn gs-btn-primary" onClick={createQuickBrand}>{t("ایجاد برند", "Create Brand")}</button>
+                  </div>
+                </SpotlightCard>
+
+                <SpotlightCard className="gs-span-6">
+                  <h3 style={{ margin: "0 0 0.7rem" }}>{t("۲. ساخت محصول گیفت‌کارت", "2. Create Gift Card Product")}</h3>
+                  <div style={{ display: "grid", gap: "0.55rem" }}>
+                    <input className="gs-input" value={newProdName} onChange={(e) => setNewProdName(e.target.value)} placeholder={t("عنوان محصول (مثلاً گیفت‌کارت استیم)", "Product title")} />
+                    <input className="gs-input" value={newProdSlug} onChange={(e) => setNewProdSlug(e.target.value)} placeholder="slug (e.g. steam-gift-card)" dir="ltr" />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                      <select className="gs-select" value={newProdBrandId} onChange={(e) => setNewProdBrandId(e.target.value)}>
+                        <option value="">{t("انتخاب برند", "Brand")}</option>
+                        {(catalogDir?.brands ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      </select>
+                      <select className="gs-select" value={newProdCategoryId} onChange={(e) => setNewProdCategoryId(e.target.value)}>
+                        <option value="">{t("دسته‌بندی", "Category")}</option>
+                        {(catalogDir?.categories ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </div>
+                    <button type="button" className="gs-btn gs-btn-primary" onClick={createQuickProduct}>{t("ساخت محصول", "Create Product")}</button>
+                  </div>
+                </SpotlightCard>
+
+                <SpotlightCard className="gs-span-6">
+                  <h3 style={{ margin: "0 0 0.7rem" }}>{t("۳. افزودن مبلغ و قیمت تومانی", "3. Add Denomination & Toman Price")}</h3>
+                  <div style={{ display: "grid", gap: "0.55rem" }}>
+                    <select className="gs-select" value={varProductId} onChange={(e) => setVarProductId(e.target.value)}>
+                      <option value="">{t("انتخاب محصول", "Select Product")}</option>
+                      {(catalogDir?.products ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                      <input className="gs-input" value={varName} onChange={(e) => setVarName(e.target.value)} placeholder={t("عنوان (مثلاً $10 آمریکا)", "Name ($10 US)")} />
+                      <input className="gs-input" value={varSku} onChange={(e) => setVarSku(e.target.value)} placeholder="SKU (e.g. STM-US-10)" dir="ltr" />
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.45rem" }}>
+                      <input className="gs-input" type="number" value={varFaceValue} onChange={(e) => setVarFaceValue(e.target.value)} placeholder="10" dir="ltr" />
+                      <input className="gs-input" value={varFaceCurrency} onChange={(e) => setVarFaceCurrency(e.target.value)} placeholder="USD" dir="ltr" />
+                      <select className="gs-select" value={varRegionId} onChange={(e) => setVarRegionId(e.target.value)}>
+                        <option value="">{t("ریجن", "Region")}</option>
+                        {(catalogDir?.regions ?? []).map((rg) => <option key={rg.id} value={rg.id}>{rg.code} - {rg.name}</option>)}
+                      </select>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                      <input className="gs-input" type="number" value={varPriceToman} onChange={(e) => setVarPriceToman(e.target.value)} placeholder={t("قیمت اصلی (تومان)", "Price (Toman)")} dir="ltr" />
+                      <input className="gs-input" type="number" value={varSaleToman} onChange={(e) => setVarSaleToman(e.target.value)} placeholder={t("قیمت با تخفیف (اختیاری)", "Sale Price (optional)")} dir="ltr" />
+                    </div>
+                    <button type="button" className="gs-btn gs-btn-primary" onClick={createQuickVariant}>{t("افزودن واریانت", "Add Variant")}</button>
+                  </div>
+                </SpotlightCard>
+
+                <SpotlightCard className="gs-span-6">
+                  <h3 style={{ margin: "0 0 0.7rem" }}>{t("۴. شارژ کدهای گیفت‌کارت (انبار رمزنگاری‌شده)", "4. Import Encrypted Gift Card Codes")}</h3>
+                  <div style={{ display: "grid", gap: "0.55rem" }}>
+                    <select className="gs-select" value={importVariantId} onChange={(e) => setImportVariantId(e.target.value)}>
+                      <option value="">{t("انتخاب واریانت هدف", "Select Variant")}</option>
+                      {(catalogDir?.products ?? []).flatMap((p) =>
+                        p.variants.map((v) => <option key={v.id} value={v.id}>{p.name} — {v.name} ({v.sku})</option>),
+                      )}
+                    </select>
+                    <textarea
+                      className="gs-textarea"
+                      rows={4}
+                      dir="ltr"
+                      value={importCodesText}
+                      onChange={(e) => setImportCodesText(e.target.value)}
+                      placeholder={"XXXX-XXXX-XXXX-1111\nXXXX-XXXX-XXXX-2222"}
+                    />
+                    <button type="button" className="gs-btn gs-btn-buy" onClick={submitImportCodes}>{t("ثبت و رمزنگاری کدها", "Encrypt & Import Codes")}</button>
+                  </div>
+                </SpotlightCard>
               </div>
-            </SpotlightCard>
+
+              <SpotlightCard>
+                <h2 style={{ margin: "0 0 0.5rem" }}>{t("دروازه قانونی فروش اکانت بازی (B2-LEGAL)", "Game-Account Legal Clearance Gate (B2-LEGAL)")}</h2>
+                <p style={{ color: "var(--gs-muted)", fontSize: "0.86rem", margin: "0 0 1rem" }}>
+                  {t("فقط پس از دریافت نظر مکتوب حقوقی ثبت شود. رکوردها فقط-افزودنی (append-only) و نیازمند Step-Up هستند.", "Record only after documented legal counsel review. Append-only and step-up protected.")}
+                </p>
+                <div style={{ display: "grid", gap: "0.75rem", maxWidth: "520px" }}>
+                  <input className="gs-input" value={legalRef} onChange={(e) => setLegalRef(e.target.value)} placeholder="Legal Memo Reference (e.g. LEGAL-2026-01)" />
+                  <textarea className="gs-textarea" rows={3} value={legalNote} onChange={(e) => setLegalNote(e.target.value)} placeholder="Detailed legal review note (min 10 chars)" />
+                  <div style={{ display: "flex", gap: "0.6rem" }}>
+                    <button type="button" className="gs-btn gs-btn-primary" onClick={() => recordLegal("CLEARED")}>Record CLEARED</button>
+                    <button type="button" className="gs-btn gs-btn-danger" onClick={() => recordLegal("REVOKED")}>Record REVOKED</button>
+                  </div>
+                </div>
+              </SpotlightCard>
+            </div>
           )}
 
           {section === "fulfillment" && (

@@ -144,3 +144,123 @@ export async function getFulfillmentCompatibility(db: Database | Tx, types: read
   for (const row of r.rows as { product_type: string; method: string }[]) (out[row.product_type] ??= []).push(row.method);
   return out;
 }
+
+export interface PublishedProductDetail {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  productType: ProductType;
+  brand: { slug: string; name: string };
+  category: { slug: string; name: string };
+  variants: VariantSnapshot[];
+}
+
+/** Public storefront detail view for a published product slug with all its sellable variants. */
+export async function getPublishedProductBySlug(db: Database | Tx, slug: string): Promise<PublishedProductDetail | null> {
+  const clean = slug.trim().toLowerCase();
+  if (!clean || clean.length > 160) return null;
+  const prod = await db.execute(
+    sql`select p.id, p.slug, p.name, p.description, p.type, b.slug as brand_slug, b.name as brand_name, c.slug as category_slug, c.name as category_name
+          from products p join brands b on b.id = p.brand_id join categories c on c.id = p.category_id
+         where p.slug = ${clean} and p.status = 'PUBLISHED' limit 1`,
+  );
+  const row = prod.rows[0] as Record<string, unknown> | undefined;
+  if (!row) return null;
+  const vars = await db.execute(sql`${SNAPSHOT_SELECT} where p.id = ${row.id as string} and ${SELLABLE_EXPR} order by v.face_value asc nulls last, v.price asc, v.id asc`);
+  const variants = (vars.rows as Record<string, unknown>[]).map(toSnapshot);
+  return {
+    id: row.id as string,
+    slug: row.slug as string,
+    name: row.name as string,
+    description: (row.description as string | null) ?? null,
+    productType: row.type as ProductType,
+    brand: { slug: row.brand_slug as string, name: row.brand_name as string },
+    category: { slug: row.category_slug as string, name: row.category_name as string },
+    variants,
+  };
+}
+
+export interface CatalogAdminDirectory {
+  brands: { id: string; slug: string; name: string; status: string }[];
+  categories: { id: string; slug: string; name: string; status: string }[];
+  regions: { id: string; code: string; name: string }[];
+  products: {
+    id: string;
+    slug: string;
+    name: string;
+    type: ProductType;
+    status: string;
+    brandId: string;
+    brandName: string;
+    categoryId: string;
+    categoryName: string;
+    variants: {
+      id: string;
+      sku: string;
+      name: string;
+      regionCode: string | null;
+      faceValue: number | null;
+      faceCurrency: string | null;
+      fulfillmentMethod: FulfillmentMethod;
+      priceRial: number;
+      salePriceRial: number | null;
+      status: string;
+      availability: Availability;
+    }[];
+  }[];
+}
+
+/** Admin catalog directory: brands, categories, regions, and products with their variants (draft + published). */
+export async function listCatalogAdminDirectory(db: Database | Tx): Promise<CatalogAdminDirectory> {
+  const [bRes, cRes, rRes, pRes, vRes] = await Promise.all([
+    db.execute(sql`select id, slug, name, status from brands order by name asc`),
+    db.execute(sql`select id, slug, name, status from categories order by sort_order asc, name asc`),
+    db.execute(sql`select id, code, name from regions order by code asc`),
+    db.execute(sql`select p.id, p.slug, p.name, p.type, p.status, p.brand_id, b.name as brand_name, p.category_id, c.name as category_name
+                     from products p join brands b on b.id = p.brand_id join categories c on c.id = p.category_id
+                    order by p.created_at desc limit 200`),
+    db.execute(sql`select v.id, v.product_id, v.sku, v.name, r.code as region_code, v.face_value, v.face_currency,
+                          v.fulfillment_method, v.price, v.sale_price, v.status, v.availability
+                     from product_variants v left join regions r on r.id = v.region_id
+                    order by v.created_at desc limit 500`),
+  ]);
+
+  const byProduct = new Map<string, CatalogAdminDirectory["products"][number]["variants"]>();
+  for (const row of vRes.rows as Record<string, unknown>[]) {
+    const pid = row.product_id as string;
+    const list = byProduct.get(pid) ?? [];
+    list.push({
+      id: row.id as string,
+      sku: row.sku as string,
+      name: row.name as string,
+      regionCode: (row.region_code as string | null) ?? null,
+      faceValue: num(row.face_value as string | number | null),
+      faceCurrency: (row.face_currency as string | null) ?? null,
+      fulfillmentMethod: row.fulfillment_method as FulfillmentMethod,
+      priceRial: Number(row.price),
+      salePriceRial: num(row.sale_price as string | number | null),
+      status: row.status as string,
+      availability: row.availability as Availability,
+    });
+    byProduct.set(pid, list);
+  }
+
+  return {
+    brands: (bRes.rows as Record<string, unknown>[]).map((x) => ({ id: x.id as string, slug: x.slug as string, name: x.name as string, status: x.status as string })),
+    categories: (cRes.rows as Record<string, unknown>[]).map((x) => ({ id: x.id as string, slug: x.slug as string, name: x.name as string, status: x.status as string })),
+    regions: (rRes.rows as Record<string, unknown>[]).map((x) => ({ id: x.id as string, code: x.code as string, name: x.name as string })),
+    products: (pRes.rows as Record<string, unknown>[]).map((x) => ({
+      id: x.id as string,
+      slug: x.slug as string,
+      name: x.name as string,
+      type: x.type as ProductType,
+      status: x.status as string,
+      brandId: x.brand_id as string,
+      brandName: x.brand_name as string,
+      categoryId: x.category_id as string,
+      categoryName: x.category_name as string,
+      variants: byProduct.get(x.id as string) ?? [],
+    })),
+  };
+}

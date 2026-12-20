@@ -11,8 +11,8 @@ export {
   setGameAccountAttributes, setProductStatus, setVariantAvailability, setVariantStatus, updateProduct, updateVariant,
 } from "./application/admin";
 export type { AdminContext, PriceChange, VariantUsageProbe, VariantUsageReport } from "./application/admin";
-export { getFulfillmentCompatibility, getPriceableVariants, getVariantSnapshot, listPublished } from "./application/queries";
-export type { GameAccountAttributes, ListFilters, PriceableVariant, SnapshotOptions, VariantSnapshot } from "./application/queries";
+export { getFulfillmentCompatibility, getPriceableVariants, getPublishedProductBySlug, getVariantSnapshot, listCatalogAdminDirectory, listPublished } from "./application/queries";
+export type { CatalogAdminDirectory, GameAccountAttributes, ListFilters, PriceableVariant, PublishedProductDetail, SnapshotOptions, VariantSnapshot } from "./application/queries";
 export { CATALOG_PERMISSIONS } from "./domain/permissions";
 export type { CatalogPermissionDef } from "./domain/permissions";
 export { ACCOUNT_STRATEGIES, FULFILLMENT_COMPATIBILITY, FULFILLMENT_METHODS, METHOD_STRATEGY, PRODUCT_TYPES, PUBLICATION_TRANSITIONS, STRATEGY_METHOD, looksLikeCredentialKey, resolveAccountStrategy } from "./domain/rules";
