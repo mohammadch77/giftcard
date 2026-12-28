@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CartIcon, GiftIcon, MenuIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon, ZapIcon } from "./Icons";
+import { CartIcon, MenuIcon, MoonIcon, ShieldIcon, SunIcon, ZapIcon } from "./Icons";
 import { useLocale } from "./LocaleProvider";
 
 export function SpotlightCard({
@@ -12,17 +12,7 @@ export function SpotlightCard({
   children: React.ReactNode;
   className?: string;
 }) {
-  const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--spot-x", `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty("--spot-y", `${e.clientY - rect.top}px`);
-  };
-
-  return (
-    <div className={`gs-card gs-spotlight ${className}`} onMouseMove={handleMove}>
-      {children}
-    </div>
-  );
+  return <div className={`gs-card ${className}`}>{children}</div>;
 }
 
 export function StatusBadge({
@@ -52,38 +42,51 @@ export function TopNav({
   return (
     <header className="gs-topbar">
       <Link href="/" className="gs-brand">
-        <span className="gs-brand-mark">
-          <GiftIcon size={19} />
-        </span>
-        <span>{t("گیفت‌استور", "GiftStore")}</span>
+        <span className="gs-brand-mark" aria-hidden="true">V</span>
+        <span>{t("ولوکارت", "VELOCARD")}</span>
       </Link>
 
       <nav className="gs-nav" aria-label="Primary Navigation">
         <Link href="/" className="gs-nav-link" data-active={active === "store"}>
-          {t("فروشگاه", "Store")}
+          {t("خانه", "Home")}
         </Link>
         <Link href="/#catalog" className="gs-nav-link">
           {t("گیفت‌کارت‌ها", "Gift Cards")}
         </Link>
+        <Link href="/#trial-cards" className="gs-nav-link">
+          {t("کارت‌های تریال", "Trial Cards")}
+        </Link>
         <Link href="/#how-it-works" className="gs-nav-link">
-          {t("راهنمای خرید", "How It Works")}
+          {t("راهنمای خرید", "Guide")}
         </Link>
         {active === "admin" && (
           <Link href="/admin" className="gs-nav-link" data-active="true">
-            {t("پنل مدیریت", "Admin Console")}
+            {t("پنل مدیریت", "Admin")}
           </Link>
         )}
       </nav>
 
       <div className="gs-nav-actions">
+        {onCartClick && (
+          <button
+            type="button"
+            className="gs-icon-btn"
+            onClick={onCartClick}
+            aria-label={t("سبد خرید", "Shopping bag")}
+          >
+            <CartIcon size={18} />
+            {cartCount > 0 && <span className="gs-cart-count">{cartCount}</span>}
+          </button>
+        )}
+
         <button
           type="button"
           className="gs-icon-btn"
           onClick={toggleTheme}
-          title={theme === "dark" ? t("حالت روشن", "Light Studio Mode") : t("حالت تیره", "Dark Luxury Mode")}
+          title={theme === "light" ? t("حالت تیره", "Dark Mode") : t("حالت روشن استودیویی", "Light Studio Mode")}
           aria-label={t("تغییر تم", "Toggle theme")}
         >
-          {theme === "dark" ? <SunIcon size={17} /> : <MoonIcon size={17} />}
+          {theme === "light" ? <MoonIcon size={16} /> : <SunIcon size={16} />}
         </button>
 
         <button
@@ -91,30 +94,17 @@ export function TopNav({
           className="gs-icon-btn"
           onClick={toggleLocale}
           title={t("تغییر زبان", "Switch Language")}
-          style={{ fontSize: "0.75rem", fontWeight: 800 }}
+          style={{ fontSize: "0.74rem", fontWeight: 700 }}
         >
           {locale === "fa" ? "EN" : "فا"}
         </button>
 
-        {onCartClick && (
-          <button
-            type="button"
-            className="gs-icon-btn"
-            onClick={onCartClick}
-            aria-label={t("سبد خرید", "Shopping cart")}
-          >
-            <CartIcon size={18} />
-            {cartCount > 0 && <span className="gs-cart-count">{cartCount}</span>}
-          </button>
-        )}
+        <Link href="/account" className="gs-nav-link" style={{ paddingInline: "0.6rem" }}>
+          {t("ورود", "Log in")}
+        </Link>
 
-        <Link
-          href="/account"
-          className={`gs-btn ${active === "account" ? "gs-btn-primary" : "gs-btn-coral"}`}
-          style={{ padding: "0.52rem 1.05rem", fontSize: "0.84rem" }}
-        >
-          <UserIcon size={15} />
-          <span>{t("حساب کاربری", "Sign In")}</span>
+        <Link href="/account" className="gs-btn gs-btn-coral">
+          {t("ثبت‌نام", "Sign up")}
         </Link>
       </div>
     </header>
@@ -129,48 +119,47 @@ export function StoreFooter() {
         <div className="gs-footer-grid">
           <div>
             <div className="gs-brand" style={{ marginBlockEnd: "0.75rem" }}>
-              <span className="gs-brand-mark">
-                <GiftIcon size={18} />
-              </span>
-              <span>{t("گیفت‌استور", "GiftStore")}</span>
+              <span className="gs-brand-mark" aria-hidden="true">V</span>
+              <span>{t("ولوکارت", "VELOCARD")}</span>
             </div>
-            <p style={{ color: "var(--gs-muted)", fontSize: "0.88rem", lineHeight: 1.75, margin: 0, maxWidth: "36ch" }}>
+            <p style={{ color: "var(--gs-muted)", fontSize: "0.86rem", lineHeight: 1.8, margin: 0, maxWidth: "36ch" }}>
               {t(
-                "مرجع تخصصی خرید آنی گیفت‌کارت‌های اورجینال گیمینگ و دیجیتال با بهترین قیمت تومانی، تحویل فوری داخل پنل و پشتیبانی همه‌روزه.",
-                "Instant delivery of authentic gaming & digital gift cards with transparent Toman pricing and secure in-panel code reveal.",
+                "مرجع تخصصی خرید گیفت‌کارت‌های اورجینال گیمینگ و اپلیکیشن و کارت‌های پرداخت تریال ویزا آمریکا با تحویل امن در پنل کاربری.",
+                "Authentic digital gift cards and US virtual Visa trial payment cards delivered securely inside your account.",
               )}
             </p>
           </div>
 
           <div>
-            <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.95rem" }}>{t("برندهای محبوب", "Popular Brands")}</h4>
-            <div style={{ display: "grid", gap: "0.45rem", color: "var(--gs-muted)", fontSize: "0.86rem" }}>
-              <Link href="/#catalog">{t("گیفت‌کارت استیم (Steam)", "Steam Gift Card")}</Link>
-              <Link href="/#catalog">{t("گیفت‌کارت پلی‌استیشن (PSN)", "PlayStation Gift Card")}</Link>
-              <Link href="/#catalog">{t("گیفت‌کارت ایکس‌باکس (Xbox)", "Xbox Gift Card")}</Link>
-              <Link href="/#catalog">{t("گیفت‌کارت اپل (Apple)", "Apple Gift Card")}</Link>
+            <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.9rem" }}>{t("گیفت‌کارت‌ها", "Gift Cards")}</h4>
+            <div style={{ display: "grid", gap: "0.45rem", color: "var(--gs-muted)", fontSize: "0.84rem" }}>
+              <Link href="/products/xbox-gift-card">{t("گیفت‌کارت ایکس‌باکس", "Xbox Gift Card")}</Link>
+              <Link href="/products/playstation-gift-card">{t("گیفت‌کارت پلی‌استیشن", "PlayStation Gift Card")}</Link>
+              <Link href="/products/steam-wallet-gift-card">{t("گیفت‌کارت استیم", "Steam Wallet")}</Link>
+              <Link href="/products/apple-gift-card">{t("گیفت‌کارت اپل", "Apple & iTunes")}</Link>
             </div>
           </div>
 
           <div>
-            <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.95rem" }}>{t("دسترسی سریع", "Quick Links")}</h4>
-            <div style={{ display: "grid", gap: "0.45rem", color: "var(--gs-muted)", fontSize: "0.86rem" }}>
-              <Link href="/account">{t("سفارش‌ها و کدهای من", "My Orders & Codes")}</Link>
-              <Link href="/account">{t("شارژ کیف پول", "Wallet Top-Up")}</Link>
-              <Link href="/#how-it-works">{t("راهنمای خرید و فعال‌سازی", "Redeem Guide")}</Link>
+            <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.9rem" }}>{t("کارت‌های پرداخت تریال", "Trial Payment Cards")}</h4>
+            <div style={{ display: "grid", gap: "0.45rem", color: "var(--gs-muted)", fontSize: "0.84rem" }}>
+              <Link href="/products/adobe-trial-card">{t("کارت تریال Adobe", "Adobe Trial Card")}</Link>
+              <Link href="/products/vercel-trial-card">{t("کارت تریال Vercel", "Vercel Trial Card")}</Link>
+              <Link href="/products/canva-trial-card">{t("کارت تریال Canva", "Canva Trial Card")}</Link>
+              <Link href="/products/linkedin-trial-card">{t("کارت تریال LinkedIn", "LinkedIn Trial Card")}</Link>
             </div>
           </div>
 
           <div>
-            <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.95rem" }}>{t("ضمانت خرید", "Why Choose Us")}</h4>
+            <h4 style={{ margin: "0 0 0.75rem", fontSize: "0.9rem" }}>{t("ضمانت و پشتیبانی", "Trust & Support")}</h4>
             <div style={{ display: "grid", gap: "0.55rem", color: "var(--gs-muted)", fontSize: "0.84rem" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
                 <ZapIcon size={15} />
-                <span>{t("تحویل آنی پس از پرداخت", "Instant post-payment delivery")}</span>
+                <span>{t("تحویل آنی کدهای گیفت‌کارت", "Instant gift card delivery")}</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
                 <ShieldIcon size={15} />
-                <span>{t("ضمانت ۱۰۰٪ اصالت و سلامت کد", "100% authentic verified codes")}</span>
+                <span>{t("نمایش امن و رمزنگاری‌شده فقط در پنل", "Encrypted on-site reveal vault")}</span>
               </div>
             </div>
           </div>
@@ -178,7 +167,7 @@ export function StoreFooter() {
 
         <div
           style={{
-            marginBlockStart: "2rem",
+            marginBlockStart: "2.25rem",
             paddingBlockStart: "1.25rem",
             borderBlockStart: "1px solid var(--gs-border)",
             display: "flex",
@@ -189,8 +178,8 @@ export function StoreFooter() {
             fontSize: "0.8rem",
           }}
         >
-          <span>{t("© تمامی حقوق برای گیفت‌استور محفوظ است.", "© GiftStore. All rights reserved.")}</span>
-          <span>{t("تحویل امن و رمزنگاری‌شده در پنل کاربری", "Encrypted on-site vault delivery")}</span>
+          <span>{t("© تمامی حقوق برای ولوکارت محفوظ است.", "© VeloCard. All rights reserved.")}</span>
+          <span>{t("پرداخت امن شاپرک · تحویل در پنل کاربری", "Secure Checkout · Private Vault Delivery")}</span>
         </div>
       </div>
     </footer>
@@ -253,7 +242,7 @@ export function SidebarShell({
           >
             <span style={{ display: "inline-flex", flexShrink: 0 }}>{item.icon}</span>
             {!collapsed && <span style={{ flex: 1 }}>{t(item.labelFa, item.labelEn)}</span>}
-            {!collapsed && item.badge !== undefined && <StatusBadge tone="violet">{item.badge}</StatusBadge>}
+            {!collapsed && item.badge !== undefined && <StatusBadge tone="neutral">{item.badge}</StatusBadge>}
           </button>
         ))}
       </aside>

@@ -2,17 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { tomanToRial } from "@/platform/money";
-import {
-  Interactive3DGiftCard,
-  MiniGiftCardHeader,
-  formatFaceValue,
-  getBrandTheme,
-  regionLabel,
-} from "@/ui/components/BrandVisuals";
+import { SplitBrandCardTop, formatFaceValue } from "@/ui/components/BrandVisuals";
 import { CartDrawer } from "@/ui/components/CartDrawer";
 import type { CartQuoteView } from "@/ui/components/CartDrawer";
-import { CartIcon, CheckCircleIcon, KeyIcon, SearchIcon, ShieldIcon, ZapIcon } from "@/ui/components/Icons";
+import { CheckCircleIcon, KeyIcon, ShieldIcon } from "@/ui/components/Icons";
 import { formatTomanFromRial, useLocale } from "@/ui/components/LocaleProvider";
 import { SpotlightCard, StoreFooter, TopNav } from "@/ui/components/Primitives";
 
@@ -30,6 +25,7 @@ interface CatalogVariant {
   faceCurrency: string | null;
   durationDays: number | null;
   fulfillmentMethod: string;
+  attrs: Record<string, string | number | boolean>;
   availability: string;
   priceRial: number;
   originalPriceRial: number;
@@ -42,33 +38,90 @@ interface ProductGroup {
   productSlug: string;
   productName: string;
   productType: string;
+  catalogGroup: "game-gift-card" | "app-gift-card" | "trial-accounts";
+  isTrialCard: boolean;
   brand: { slug: string; name: string };
   variants: CatalogVariant[];
+  defaultVariant: CatalogVariant;
   minPriceRial: number;
   maxDiscountPercent: number;
   regions: string[];
 }
 
-function variantChipLabel(v: CatalogVariant): string {
-  const face = formatFaceValue(v.faceValue, v.faceCurrency);
-  if (face) return v.regionCode ? `${face} · ${v.regionCode}` : face;
-  return v.name;
+interface HeroSlideSpec {
+  id: string;
+  matchSlugs: string[];
+  fallbackTitleFa: string;
+  fallbackTitleEn: string;
+  subtitleFa: string;
+  subtitleEn: string;
+  image: string;
+}
+
+const HERO_SLIDES: HeroSlideSpec[] = [
+  {
+    id: "xbox",
+    matchSlugs: ["xbox-gift-card"],
+    fallbackTitleFa: "گیفت‌کارت ایکس‌باکس",
+    fallbackTitleEn: "Xbox Gift Card",
+    subtitleFa: "همه ریجن‌ها · تحویل آنی",
+    subtitleEn: "All Regions · Instant Delivery",
+    image: "/images/hero/xbox.jpg",
+  },
+  {
+    id: "visa-trial",
+    matchSlugs: ["adobe-trial-card", "vercel-trial-card", "canva-trial-card"],
+    fallbackTitleFa: "کارت پرداخت تریال ویزا",
+    fallbackTitleEn: "Virtual Visa Trial Card",
+    subtitleFa: "۱۳ سرویس بین‌المللی · ویزا آمریکا",
+    subtitleEn: "US Prepaid Visa · 13 Services",
+    image: "/images/hero/visa-trial.jpg",
+  },
+  {
+    id: "apple",
+    matchSlugs: ["apple-gift-card"],
+    fallbackTitleFa: "گیفت‌کارت اپل و آیتونز",
+    fallbackTitleEn: "Apple Gift Card",
+    subtitleFa: "اپ‌استور و آی‌کلود · ۱۲ کشور",
+    subtitleEn: "App Store & iCloud · 12 Regions",
+    image: "/images/hero/apple.jpg",
+  },
+  {
+    id: "playstation",
+    matchSlugs: ["playstation-gift-card"],
+    fallbackTitleFa: "گیفت‌کارت پلی‌استیشن",
+    fallbackTitleEn: "PlayStation Gift Card",
+    subtitleFa: "شارژ رسمی PSN · تحویل آنی",
+    subtitleEn: "Official PSN Store · Instant",
+    image: "/images/hero/playstation.jpg",
+  },
+];
+
+function inferGroup(v: CatalogVariant): "game-gift-card" | "app-gift-card" | "trial-accounts" {
+  const raw = v.attrs?.catalog_group;
+  if (raw === "game-gift-card" || raw === "app-gift-card" || raw === "trial-accounts") return raw;
+  if (v.productType === "DIGITAL_SERVICE") return "trial-accounts";
+  if (["apple", "amazon", "google-play", "spotify", "netflix", "chatgpt"].includes(v.brand.slug.toLowerCase())) {
+    return "app-gift-card";
+  }
+  return "game-gift-card";
 }
 
 export default function StorefrontPage() {
+  const router = useRouter();
   const { locale, t } = useLocale();
   const [variants, setVariants] = useState<CatalogVariant[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [search, setSearch] = useState("");
-  const [brandFilter, setBrandFilter] = useState("");
-  const [regionFilter, setRegionFilter] = useState("");
+  const [heroIdx, setHeroIdx] = useState(0);
+  const [heroVariantOverride, setHeroVariantOverride] = useState<Record<string, string>>({});
+
   const [sortBy, setSortBy] = useState<"popular" | "price_asc" | "price_desc" | "discount">("popular");
+  const [categoryFilter, setCategoryFilter] = useState<"" | "game-gift-card" | "app-gift-card" | "trial-accounts">("");
+  const [brandFilter, setBrandFilter] = useState("");
   const [minToman, setMinToman] = useState("");
   const [maxToman, setMaxToman] = useState("");
-
-  const [heroIndex, setHeroIndex] = useState(0);
-  const [selectedByProduct, setSelectedByProduct] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState("");
 
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
@@ -95,25 +148,10 @@ export default function StorefrontPage() {
     };
   }, []);
 
-  const allBrands = useMemo(() => {
-    const map = new Map<string, { slug: string; name: string }>();
-    for (const v of variants) {
-      if (!map.has(v.brand.slug)) map.set(v.brand.slug, v.brand);
-    }
-    return Array.from(map.values());
-  }, [variants]);
-
-  const allRegions = useMemo(() => {
-    const set = new Set<string>();
-    for (const v of variants) {
-      if (v.regionCode) set.add(v.regionCode.toUpperCase());
-    }
-    return Array.from(set).sort();
-  }, [variants]);
-
-  const allProductGroups = useMemo<ProductGroup[]>(() => {
+  const allGroups = useMemo<ProductGroup[]>(() => {
     const map = new Map<string, ProductGroup>();
     for (const v of variants) {
+      const groupKind = inferGroup(v);
       const existing = map.get(v.productSlug);
       if (!existing) {
         map.set(v.productSlug, {
@@ -121,8 +159,11 @@ export default function StorefrontPage() {
           productSlug: v.productSlug,
           productName: v.productName,
           productType: v.productType,
+          catalogGroup: groupKind,
+          isTrialCard: groupKind === "trial-accounts",
           brand: v.brand,
           variants: [v],
+          defaultVariant: v,
           minPriceRial: v.priceRial,
           maxDiscountPercent: v.discountPercent,
           regions: v.regionCode ? [v.regionCode.toUpperCase()] : [],
@@ -137,59 +178,62 @@ export default function StorefrontPage() {
       }
     }
     for (const g of map.values()) {
-      g.variants.sort((a, b) => (a.faceValue ?? a.priceRial) - (b.faceValue ?? b.priceRial));
+      g.variants.sort((a, b) => a.priceRial - b.priceRial);
+      // Prefer a discounted flagship variant if present, else lowest-price entry variant
+      g.defaultVariant = g.variants.find((v) => v.onSale) ?? g.variants[0]!;
     }
     return Array.from(map.values());
   }, [variants]);
 
-  const featuredProducts = useMemo(() => allProductGroups.slice(0, 5), [allProductGroups]);
-  const safeHeroIdx = featuredProducts.length > 0 ? heroIndex % featuredProducts.length : 0;
-  const heroProduct = featuredProducts[safeHeroIdx] ?? null;
+  const allBrands = useMemo(() => {
+    const map = new Map<string, { slug: string; name: string }>();
+    for (const g of allGroups) {
+      if (!map.has(g.brand.slug)) map.set(g.brand.slug, g.brand);
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [allGroups]);
 
-  const getSelectedVariant = (group: ProductGroup): CatalogVariant => {
-    const pickedId = selectedByProduct[group.productSlug];
-    return group.variants.find((v) => v.variantId === pickedId) ?? group.variants[0]!;
-  };
+  const activeSlide = HERO_SLIDES[heroIdx % HERO_SLIDES.length]!;
+  const heroGroup = useMemo(() => {
+    for (const slug of activeSlide.matchSlugs) {
+      const found = allGroups.find((g) => g.productSlug === slug);
+      if (found) return found;
+    }
+    return allGroups[0] ?? null;
+  }, [activeSlide, allGroups]);
 
-  const heroVariant = heroProduct ? getSelectedVariant(heroProduct) : null;
+  const heroVariant = useMemo(() => {
+    if (!heroGroup) return null;
+    const picked = heroVariantOverride[heroGroup.productSlug];
+    return heroGroup.variants.find((v) => v.variantId === picked) ?? heroGroup.defaultVariant;
+  }, [heroGroup, heroVariantOverride]);
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
     const minR = /^\d+$/.test(minToman.trim()) ? Number(tomanToRial(Number(minToman.trim()))) : null;
     const maxR = /^\d+$/.test(maxToman.trim()) ? Number(tomanToRial(Number(maxToman.trim()))) : null;
 
-    const list = allProductGroups
-      .map((g) => {
-        if (brandFilter && g.brand.slug !== brandFilter) return null;
-        if (q) {
-          const hit =
-            g.productName.toLowerCase().includes(q) ||
-            g.brand.name.toLowerCase().includes(q) ||
-            g.brand.slug.toLowerCase().includes(q) ||
-            g.variants.some((v) => v.name.toLowerCase().includes(q) || (v.regionCode?.toLowerCase().includes(q) ?? false));
-          if (!hit) return null;
-        }
-        const matchingVariants = g.variants.filter((v) => {
-          if (regionFilter && (v.regionCode ?? "").toUpperCase() !== regionFilter) return false;
-          if (minR !== null && v.priceRial < minR) return false;
-          if (maxR !== null && v.priceRial > maxR) return false;
-          return true;
-        });
-        if (matchingVariants.length === 0) return null;
-        return {
-          ...g,
-          variants: matchingVariants,
-          minPriceRial: Math.min(...matchingVariants.map((v) => v.priceRial)),
-          maxDiscountPercent: Math.max(...matchingVariants.map((v) => v.discountPercent)),
-        };
-      })
-      .filter((x): x is ProductGroup => x !== null);
+    const list = allGroups.filter((g) => {
+      if (categoryFilter && g.catalogGroup !== categoryFilter) return false;
+      if (brandFilter && g.brand.slug !== brandFilter) return false;
+      if (q) {
+        const hit =
+          g.productName.toLowerCase().includes(q) ||
+          g.brand.name.toLowerCase().includes(q) ||
+          g.brand.slug.toLowerCase().includes(q) ||
+          g.variants.some((v) => v.name.toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      if (minR !== null && g.defaultVariant.priceRial < minR) return false;
+      if (maxR !== null && g.defaultVariant.priceRial > maxR) return false;
+      return true;
+    });
 
-    if (sortBy === "price_asc") list.sort((a, b) => a.minPriceRial - b.minPriceRial);
-    else if (sortBy === "price_desc") list.sort((a, b) => b.minPriceRial - a.minPriceRial);
+    if (sortBy === "price_asc") list.sort((a, b) => a.defaultVariant.priceRial - b.defaultVariant.priceRial);
+    else if (sortBy === "price_desc") list.sort((a, b) => b.defaultVariant.priceRial - a.defaultVariant.priceRial);
     else if (sortBy === "discount") list.sort((a, b) => b.maxDiscountPercent - a.maxDiscountPercent || a.minPriceRial - b.minPriceRial);
     return list;
-  }, [allProductGroups, brandFilter, regionFilter, search, minToman, maxToman, sortBy]);
+  }, [allGroups, categoryFilter, brandFilter, search, minToman, maxToman, sortBy]);
 
   const cartLines = useMemo(
     () => Object.entries(cart).filter(([, qty]) => qty > 0).map(([variantId, quantity]) => ({ variantId, quantity })),
@@ -218,10 +262,10 @@ export default function StorefrontPage() {
     };
   }, [cartLines]);
 
-  const addToCart = (variantId: string, openDrawer = true) => {
+  const addToCart = (variantId: string) => {
     setCart((prev) => ({ ...prev, [variantId]: Math.min((prev[variantId] ?? 0) + 1, 20) }));
     setFeedback(null);
-    if (openDrawer) setCartOpen(true);
+    setCartOpen(true);
   };
 
   const updateQty = (variantId: string, delta: number) => {
@@ -241,11 +285,10 @@ export default function StorefrontPage() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      const idempotencyKey = `web-${crypto.randomUUID()}`;
       const res = await fetch("/api/checkout", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": `web-${crypto.randomUUID()}` },
         body: JSON.stringify({ paymentMethod, lines: cartLines }),
       });
       const data = await res.json().catch(() => ({}));
@@ -260,8 +303,8 @@ export default function StorefrontPage() {
       setQuote(null);
       setFeedback(
         t(
-          `سفارش ${data.order?.number ?? ""} با موفقیت ثبت شد. برای پرداخت و دریافت کد به حساب کاربری بروید.`,
-          `Order ${data.order?.number ?? ""} placed successfully. Visit Account to complete payment and reveal your code.`,
+          `سفارش ${data.order?.number ?? ""} ثبت شد. برای پرداخت و مشاهده تحویل به حساب کاربری بروید.`,
+          `Order ${data.order?.number ?? ""} placed. Visit your Account to complete payment.`,
         ),
       );
     } finally {
@@ -269,256 +312,162 @@ export default function StorefrontPage() {
     }
   };
 
-  const resetFilters = () => {
-    setSearch("");
+  const clearFilters = () => {
+    setSortBy("popular");
+    setCategoryFilter("");
     setBrandFilter("");
-    setRegionFilter("");
     setMinToman("");
     setMaxToman("");
-    setSortBy("popular");
+    setSearch("");
   };
 
-  const hasActiveFilters = Boolean(search || brandFilter || regionFilter || minToman || maxToman || sortBy !== "popular");
+  const handleHeroCta = () => {
+    if (!heroGroup || !heroVariant) return;
+    if (heroGroup.isTrialCard) {
+      router.push(`/products/${heroGroup.productSlug}`);
+      return;
+    }
+    addToCart(heroVariant.variantId);
+  };
+
+  const handleCardBuy = (group: ProductGroup) => {
+    if (group.isTrialCard) {
+      router.push(`/products/${group.productSlug}`);
+      return;
+    }
+    addToCart(group.defaultVariant.variantId);
+  };
+
+  const hasFilters = Boolean(categoryFilter || brandFilter || minToman || maxToman || search || sortBy !== "popular");
 
   return (
     <>
       <TopNav active="store" cartCount={cartCount} onCartClick={() => setCartOpen(true)} />
 
       <div className="gs-container">
-        {/* Hero Stage: 3D Floating Card Capsule + Instant Configurator (GIFTPRO + Glu + Giftify) */}
-        <section className="gs-hero-stage">
-          <div className="gs-hero-capsule">
-            {heroProduct && heroVariant ? (
-              <Interactive3DGiftCard
-                brandSlug={heroProduct.brand.slug}
-                brandName={heroProduct.brand.name}
-                regionCode={heroVariant.regionCode}
-                faceValue={heroVariant.faceValue}
-                faceCurrency={heroVariant.faceCurrency}
-                discountPercent={heroVariant.discountPercent}
-                showStack
-              />
-            ) : (
-              <Interactive3DGiftCard
-                brandSlug="playstation"
-                brandName="GiftStore"
-                regionCode="GLOBAL"
-                faceValue={50}
-                faceCurrency="USD"
-                showStack
-              />
-            )}
+        {/* GIFTPRO Studio Hero Stage */}
+        <section className="gs-hero-stage" aria-label={t("محصولات ویژه", "Featured Showcase")}>
+          <div className="gs-hero-media-wrap">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={activeSlide.image}
+              alt={heroGroup?.productName ?? t(activeSlide.fallbackTitleFa, activeSlide.fallbackTitleEn)}
+              className="gs-hero-media"
+            />
           </div>
 
-          <div>
-            <span className="gs-hero-eyebrow">
-              <ZapIcon size={14} />
-              <span>{t("تحویل آنی کد اورجینال · قیمت لحظه‌ای تومانی", "Instant Authentic Codes · Live Toman Pricing")}</span>
-            </span>
+          <div className="gs-hero-copy">
+            <h1 className="gs-hero-title">
+              {heroGroup ? heroGroup.productName : t(activeSlide.fallbackTitleFa, activeSlide.fallbackTitleEn)}
+            </h1>
+            <p className="gs-hero-sub">{t(activeSlide.subtitleFa, activeSlide.subtitleEn)}</p>
 
-            {heroProduct && heroVariant ? (
+            {heroGroup && heroVariant && (
               <>
-                <h1 className="gs-hero-title">{heroProduct.productName}</h1>
-                <p className="gs-hero-sub">
-                  {t(
-                    `${heroProduct.regions.length > 1 ? "موجود در ریجن‌های متنوع" : regionLabel(heroVariant.regionCode, "fa")} · تحویل فوری داخل پنل بلافاصله پس از پرداخت.`,
-                    `${heroProduct.regions.length > 1 ? "All popular regions available" : regionLabel(heroVariant.regionCode, "en")} · Instant digital delivery straight to your account.`,
-                  )}
-                </p>
+                <select
+                  className="gs-underline-select"
+                  aria-label={t("انتخاب پیکربندی محصول", "Choose your configuration")}
+                  value={heroVariant.variantId}
+                  onChange={(e) =>
+                    setHeroVariantOverride((prev) => ({ ...prev, [heroGroup.productSlug]: e.target.value }))
+                  }
+                >
+                  {heroGroup.variants.map((v) => {
+                    const face = formatFaceValue(v.faceValue, v.faceCurrency);
+                    return (
+                      <option key={v.variantId} value={v.variantId}>
+                        {v.name}
+                        {face ? ` (${face})` : ""} — {formatTomanFromRial(v.priceRial, locale)}
+                      </option>
+                    );
+                  })}
+                </select>
 
-                <div style={{ display: "grid", gap: "0.75rem", marginBlockEnd: "1.25rem", maxWidth: "420px" }}>
-                  <label style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--gs-muted)" }}>
-                    {t("انتخاب مبلغ و ریجن", "Choose your configuration")}
-                    <select
-                      className="gs-select"
-                      style={{ marginBlockStart: "0.35rem" }}
-                      value={heroVariant.variantId}
-                      onChange={(e) =>
-                        setSelectedByProduct((prev) => ({ ...prev, [heroProduct.productSlug]: e.target.value }))
-                      }
-                    >
-                      {heroProduct.variants.map((v) => (
-                        <option key={v.variantId} value={v.variantId}>
-                          {v.name} {v.regionCode ? `(${v.regionCode})` : ""} — {formatTomanFromRial(v.priceRial, locale)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="gs-btn gs-btn-primary"
-                    style={{ padding: "0.78rem 1.65rem", fontSize: "0.94rem" }}
-                    onClick={() => addToCart(heroVariant.variantId, true)}
-                  >
-                    <CartIcon size={17} />
-                    <span>{t("افزودن به سبد خرید", "Add to Cart")}</span>
+                <div className="gs-hero-action-row">
+                  <button type="button" className="gs-btn-studio-pill" onClick={handleHeroCta}>
+                    {heroGroup.isTrialCard
+                      ? t("ثبت مشخصات و خرید", "Configure & Buy")
+                      : t("افزودن به سبد", "Add to Cart")}
                   </button>
 
-                  <Link
-                    href={`/products/${heroProduct.productSlug}`}
-                    className="gs-btn"
-                    style={{ padding: "0.75rem 1.35rem", fontSize: "0.9rem" }}
-                  >
-                    {t("جزئیات محصول", "View Details")}
-                  </Link>
-
-                  <div style={{ display: "flex", flexDirection: "column" }}>
-                    {heroVariant.onSale && (
-                      <span className="gs-price-old">{formatTomanFromRial(heroVariant.originalPriceRial, locale)}</span>
-                    )}
-                    <span className="gs-price-now" style={{ fontSize: "1.28rem" }}>
+                  <div>
+                    <div className="gs-price-now" style={{ fontSize: "1.15rem" }}>
                       {formatTomanFromRial(heroVariant.priceRial, locale)}
-                    </span>
-                    {heroVariant.discountPercent > 0 && (
-                      <span style={{ fontSize: "0.74rem", fontWeight: 800, color: "var(--gs-success)" }}>
+                    </div>
+                    {heroVariant.discountPercent > 0 ? (
+                      <div style={{ fontSize: "0.74rem", color: "var(--gs-muted)" }}>
                         {t(`${heroVariant.discountPercent}٪ تخفیف ویژه`, `${heroVariant.discountPercent}% Off`)}
-                      </span>
+                      </div>
+                    ) : (
+                      <Link
+                        href={`/products/${heroGroup.productSlug}`}
+                        style={{ fontSize: "0.75rem", color: "var(--gs-muted)", textDecoration: "underline" }}
+                      >
+                        {t("مشاهده جزئیات", "View details")}
+                      </Link>
                     )}
                   </div>
                 </div>
               </>
-            ) : (
-              <>
-                <h1 className="gs-hero-title">{t("خرید آنی گیفت‌کارت‌های گیمینگ و دیجیتال", "Instant Digital Gift Cards")}</h1>
-                <p className="gs-hero-sub">
-                  {t(
-                    "استیم، پلی‌استیشن، ایکس‌باکس، اپل، گوگل‌پلی و ریزر گلد با تضمین اصالت و تحویل فوری.",
-                    "Steam, PlayStation, Xbox, Apple, Google Play, and Razer Gold delivered instantly.",
-                  )}
-                </p>
-                <a href="#catalog" className="gs-btn gs-btn-primary">
-                  {t("مشاهده گیفت‌کارت‌ها", "Browse Gift Cards")}
-                </a>
-              </>
             )}
           </div>
 
-          {featuredProducts.length > 1 && (
-            <div className="gs-hero-dots" aria-label={t("اسلایدر محصولات ویژه", "Featured products switcher")}>
-              {featuredProducts.map((p, idx) => (
-                <button
-                  key={p.productSlug}
-                  type="button"
-                  className="gs-hero-dot"
-                  data-active={idx === safeHeroIdx}
-                  onClick={() => setHeroIndex(idx)}
-                  title={p.productName}
-                  aria-label={p.productName}
-                />
-              ))}
-            </div>
-          )}
+          <div className="gs-hero-dots" role="tablist" aria-label={t("اسلایدر هیرو", "Hero slides")}>
+            {HERO_SLIDES.map((s, idx) => (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={idx === heroIdx}
+                className="gs-hero-dot"
+                data-active={idx === heroIdx}
+                onClick={() => setHeroIdx(idx)}
+                aria-label={t(s.fallbackTitleFa, s.fallbackTitleEn)}
+              />
+            ))}
+          </div>
         </section>
 
-        {/* Quick Brand Chips */}
-        {allBrands.length > 0 && (
-          <div className="gs-brand-strip" style={{ marginBlockStart: "1.35rem" }}>
-            <button
-              type="button"
-              className="gs-brand-chip"
-              data-active={brandFilter === ""}
-              onClick={() => setBrandFilter("")}
-            >
-              <span>{t("همه برندها", "All Brands")}</span>
-            </button>
-            {allBrands.map((b) => {
-              const bt = getBrandTheme(b.slug);
-              return (
-                <button
-                  key={b.slug}
-                  type="button"
-                  className="gs-brand-chip"
-                  data-active={brandFilter === b.slug}
-                  onClick={() => setBrandFilter((cur) => (cur === b.slug ? "" : b.slug))}
-                >
-                  <span className="gs-brand-dot" style={{ background: bt.accent }} />
-                  <span>{b.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* GIFTPRO Frosted Filter Bar */}
-        <section id="catalog" className="gs-filter-bar" aria-label={t("فیلتر محصولات", "Catalog Filters")}>
-          <div className="gs-filter-field">
-            <span className="gs-filter-label">
-              <span>{t("جستجو", "Search")}</span>
-            </span>
-            <div style={{ position: "relative" }}>
-              <input
-                className="gs-input"
-                style={{ paddingInlineStart: "2.35rem" }}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("نام برند، بازی یا مبلغ...", "Search brand or card...")}
-              />
-              <span style={{ position: "absolute", top: "50%", insetInlineStart: "0.75rem", transform: "translateY(-50%)", color: "var(--gs-muted)", display: "inline-flex" }}>
-                <SearchIcon size={16} />
-              </span>
-            </div>
-          </div>
-
+        {/* GIFTPRO Frosted Filter Toolbar */}
+        <section id="catalog" className="gs-filter-bar" aria-label={t("فیلتر فروشگاه", "Catalog Filters")}>
           <div className="gs-filter-field">
             <span className="gs-filter-label">{t("مرتب‌سازی", "Sort by")}</span>
             <select
-              className="gs-select"
+              className="gs-pill-select"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             >
               <option value="popular">{t("محبوب‌ترین", "Popular")}</option>
               <option value="price_asc">{t("ارزان‌ترین", "Lowest Price")}</option>
               <option value="price_desc">{t("گران‌ترین", "Highest Price")}</option>
-              <option value="discount">{t("بیشترین تخفیف", "Biggest Discount")}</option>
-            </select>
-          </div>
-
-          <div className="gs-filter-field">
-            <span className="gs-filter-label">{t("برند", "Brand")}</span>
-            <select className="gs-select" value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)}>
-              <option value="">{t("همه برندها", "All")}</option>
-              {allBrands.map((b) => (
-                <option key={b.slug} value={b.slug}>{b.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="gs-filter-field">
-            <span className="gs-filter-label">{t("ریجن", "Region")}</span>
-            <select className="gs-select" value={regionFilter} onChange={(e) => setRegionFilter(e.target.value)}>
-              <option value="">{t("همه ریجن‌ها", "All Regions")}</option>
-              {allRegions.map((r) => (
-                <option key={r} value={r}>{regionLabel(r, locale)}</option>
-              ))}
+              <option value="discount">{t("بیشترین تخفیف", "Top Discount")}</option>
             </select>
           </div>
 
           <div className="gs-filter-field">
             <span className="gs-filter-label">
-              <span>{t("بازه قیمت (تومان)", "Price (Toman)")}</span>
-              {hasActiveFilters && (
+              <span>{t("قیمت (تومان)", "Price")}</span>
+              {hasFilters && (
                 <button
                   type="button"
-                  onClick={resetFilters}
-                  style={{ border: "none", background: "none", color: "#FF443B", fontWeight: 800, fontSize: "0.74rem", cursor: "pointer", padding: 0 }}
+                  onClick={clearFilters}
+                  style={{ border: "none", background: "none", color: "#FF443B", fontWeight: 700, fontSize: "0.76rem", cursor: "pointer", padding: 0 }}
                 >
                   {t("پاک کردن", "Clear")}
                 </button>
               )}
             </span>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.4rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: "0.4rem", alignItems: "center" }}>
               <input
-                className="gs-input"
+                className="gs-pill-input"
                 inputMode="numeric"
                 value={minToman}
                 onChange={(e) => setMinToman(e.target.value.replace(/[^\d]/g, ""))}
                 placeholder={t("از", "Min")}
               />
+              <span style={{ fontSize: "0.75rem", color: "var(--gs-muted)" }}>{t("تا", "to")}</span>
               <input
-                className="gs-input"
+                className="gs-pill-input"
                 inputMode="numeric"
                 value={maxToman}
                 onChange={(e) => setMaxToman(e.target.value.replace(/[^\d]/g, ""))}
@@ -527,95 +476,139 @@ export default function StorefrontPage() {
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", height: "41px" }}>
-            <span className="gs-badge" data-tone="violet">
-              {t(`${filteredGroups.length} محصول`, `${filteredGroups.length} Cards`)}
-            </span>
+          <div className="gs-filter-field">
+            <span className="gs-filter-label">{t("دسته‌بندی", "Category")}</span>
+            <select
+              className="gs-pill-select"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value as typeof categoryFilter)}
+            >
+              <option value="">{t("همه محصولات", "All")}</option>
+              <option value="game-gift-card">{t("گیفت‌کارت بازی", "Game Gift Cards")}</option>
+              <option value="app-gift-card">{t("گیفت‌کارت اپلیکیشن", "App Gift Cards")}</option>
+              <option value="trial-accounts">{t("کارت پرداخت تریال (ویزا)", "Visa Trial Cards")}</option>
+            </select>
+          </div>
+
+          <div className="gs-filter-field">
+            <span className="gs-filter-label">{t("برند / سرویس", "Company")}</span>
+            <select className="gs-pill-select" value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)}>
+              <option value="">{t("همه", "All")}</option>
+              {allBrands.map((b) => (
+                <option key={b.slug} value={b.slug}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="gs-filter-field">
+            <span className="gs-filter-label">{t("جستجو", "Search")}</span>
+            <input
+              className="gs-pill-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("استیم، اپل، Adobe، پابجی...", "Steam, Apple, Adobe...")}
+            />
           </div>
         </section>
 
-        {/* Product Cards Grid */}
+        {/* Quick Anchor & Segmented Switcher for Gift Cards vs Visa Trial Cards */}
+        <div
+          id="trial-cards"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem", marginBlockEnd: "1.4rem" }}
+        >
+          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+            {[
+              { id: "", fa: "همه محصولات", en: "All" },
+              { id: "game-gift-card", fa: "گیفت‌کارت بازی", en: "Gaming" },
+              { id: "app-gift-card", fa: "گیفت‌کارت اپلیکیشن", en: "Apps" },
+              { id: "trial-accounts", fa: "کارت‌های پرداخت تریال (ویزا)", en: "Visa Trial Cards" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`gs-btn ${categoryFilter === tab.id ? "gs-btn-primary" : ""}`}
+                style={{ borderRadius: "999px", padding: "0.42rem 0.95rem", fontSize: "0.82rem" }}
+                onClick={() => setCategoryFilter(tab.id as typeof categoryFilter)}
+              >
+                {t(tab.fa, tab.en)}
+              </button>
+            ))}
+          </div>
+
+          <span style={{ fontSize: "0.82rem", color: "var(--gs-muted)", fontWeight: 500 }}>
+            {t(`${filteredGroups.length} سرویس فعال`, `${filteredGroups.length} items`)}
+          </span>
+        </div>
+
+        {/* Signature GIFTPRO Two-Piece Split Floating Product Grid */}
         {loading ? (
           <div className="gs-store-grid">
             {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div key={n} className="gs-product-card" style={{ height: "330px", opacity: 0.55 }} />
+              <div key={n} className="gs-split-card" style={{ opacity: 0.45 }}>
+                <div className="gs-split-top" style={{ background: "rgba(148,163,184,0.28)" }} />
+                <div className="gs-split-bottom" style={{ height: "132px" }} />
+              </div>
             ))}
           </div>
         ) : filteredGroups.length === 0 ? (
           <SpotlightCard>
-            <h3 style={{ margin: "0 0 0.45rem" }}>
-              {hasActiveFilters
-                ? t("محصولی با این فیلتر پیدا نشد", "No gift cards match your filters")
-                : t("محصولات به‌زودی در فروشگاه منتشر می‌شوند", "Catalog products are coming soon")}
-            </h3>
+            <h3 style={{ margin: "0 0 0.45rem" }}>{t("محصولی با این فیلتر پیدا نشد", "No items match your filters")}</h3>
             <p style={{ margin: "0 0 1rem", color: "var(--gs-muted)", fontSize: "0.9rem" }}>
-              {hasActiveFilters
-                ? t("فیلترها را پاک کنید تا همه گیفت‌کارت‌های موجود نمایش داده شوند.", "Clear filters to explore all available gift cards.")
-                : t("به‌زودی جدیدترین گیفت‌کارت‌های اورجینال در دسترس قرار می‌گیرند.", "Fresh authentic gift cards will appear here shortly.")}
+              {t("فیلترها را پاک کنید تا همه گیفت‌کارت‌ها و کارت‌های پرداخت تریال نمایش داده شوند.", "Clear filters to browse all gift cards and virtual Visa trial cards.")}
             </p>
-            {hasActiveFilters && (
-              <button type="button" className="gs-btn gs-btn-primary" onClick={resetFilters}>
-                {t("نمایش همه محصولات", "Show All Products")}
-              </button>
-            )}
+            <button type="button" className="gs-btn gs-btn-primary" onClick={clearFilters}>
+              {t("نمایش همه", "Reset Filters")}
+            </button>
           </SpotlightCard>
         ) : (
           <section className="gs-store-grid">
             {filteredGroups.map((group) => {
-              const active = getSelectedVariant(group);
+              const v = group.defaultVariant;
+              const cornerLabel = group.isTrialCard
+                ? "US"
+                : group.regions.length > 1
+                  ? `${group.regions.length}R`
+                  : (v.regionCode ?? null);
+
               return (
-                <article key={group.productSlug} className="gs-product-card">
+                <article key={group.productSlug} className="gs-split-card">
                   <Link href={`/products/${group.productSlug}`} style={{ display: "block" }}>
-                    <MiniGiftCardHeader
+                    <SplitBrandCardTop
                       brandSlug={group.brand.slug}
                       brandName={group.brand.name}
-                      regionCode={active.regionCode}
-                      faceValue={active.faceValue}
-                      faceCurrency={active.faceCurrency}
-                      discountPercent={active.discountPercent}
+                      discountPercent={v.discountPercent}
+                      cornerLabel={cornerLabel}
+                      isTrialCard={group.isTrialCard}
                     />
                   </Link>
 
-                  <div className="gs-product-body">
-                    <div>
-                      <Link href={`/products/${group.productSlug}`}>
-                        <h3 style={{ margin: "0 0 0.4rem", fontSize: "1.05rem", fontWeight: 800 }}>
-                          {group.productName}
-                        </h3>
-                      </Link>
-                      <span className="gs-avail-pill">
-                        <span className="gs-avail-dot" />
-                        <span>{t("موجود · تحویل آنی", "Available · Instant")}</span>
-                      </span>
-                    </div>
+                  <div className="gs-split-bottom">
+                    <Link href={`/products/${group.productSlug}`}>
+                      <h3 style={{ margin: 0, fontSize: "0.98rem", fontWeight: 700, color: "var(--gs-text)" }}>
+                        {group.productName}
+                      </h3>
+                    </Link>
 
-                    <div className="gs-denom-row" role="group" aria-label={t("انتخاب مبلغ", "Select denomination")}>
-                      {group.variants.slice(0, 6).map((v) => (
-                        <button
-                          key={v.variantId}
-                          type="button"
-                          className="gs-denom-pill"
-                          data-active={v.variantId === active.variantId}
-                          onClick={() => setSelectedByProduct((prev) => ({ ...prev, [group.productSlug]: v.variantId }))}
-                        >
-                          {variantChipLabel(v)}
-                        </button>
-                      ))}
-                    </div>
+                    <span className="gs-avail-pill" data-kind={group.isTrialCard ? "manual" : "instant"}>
+                      <span className="gs-avail-dot" />
+                      <span>
+                        {group.isTrialCard
+                          ? t("تحویل ۱ تا ۵ ساعته", "1–5h Delivery")
+                          : t("موجود", "Available")}
+                      </span>
+                    </span>
 
                     <div className="gs-price-row">
                       <div>
-                        {active.onSale && (
-                          <div className="gs-price-old">{formatTomanFromRial(active.originalPriceRial, locale)}</div>
+                        {v.onSale && (
+                          <div className="gs-price-old">{formatTomanFromRial(v.originalPriceRial, locale)}</div>
                         )}
-                        <div className="gs-price-now">{formatTomanFromRial(active.priceRial, locale)}</div>
+                        <div className="gs-price-now">{formatTomanFromRial(v.priceRial, locale)}</div>
                       </div>
 
-                      <button
-                        type="button"
-                        className="gs-btn gs-btn-buy"
-                        onClick={() => addToCart(active.variantId, true)}
-                      >
+                      <button type="button" className="gs-btn gs-btn-buy" onClick={() => handleCardBuy(group)}>
                         {t("خرید", "Buy")}
                       </button>
                     </div>
@@ -626,45 +619,39 @@ export default function StorefrontPage() {
           </section>
         )}
 
-        {/* How It Works — 3 Simple Steps */}
-        <section id="how-it-works" style={{ marginBlockStart: "3.5rem" }}>
-          <div style={{ textAlign: "center", marginBlockEnd: "1.75rem" }}>
-            <h2 style={{ margin: "0 0 0.4rem", fontSize: "1.6rem", fontWeight: 900 }}>
-              {t("خرید گیفت‌کارت در ۳ قدم ساده", "Get Your Gift Card in 3 Simple Steps")}
+        {/* Calm Editorial 3-Step Guide */}
+        <section id="how-it-works" style={{ marginBlockStart: "4rem" }}>
+          <div style={{ marginBlockEnd: "1.5rem" }}>
+            <h2 style={{ margin: "0 0 0.35rem", fontSize: "1.45rem", fontWeight: 800 }}>
+              {t("فرآیند شفاف خرید و تحویل", "Simple, Transparent Delivery")}
             </h2>
-            <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.94rem" }}>
-              {t("سریع، مطمئن و بدون نیاز به کارت بانکی بین‌المللی", "Fast, secure, and delivered directly to your account vault")}
+            <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.9rem" }}>
+              {t("برای گیفت‌کارت‌ها تحویل آنی، و برای کارت‌های پرداخت تریال صدور اختصاصی ویزای آمریکا تا ۵ ساعت کاری.", "Instant automated reveal for gift cards, and dedicated US prepaid Visa issuance within 1–5 working hours for trial cards.")}
             </p>
           </div>
 
           <div className="gs-bento">
             <SpotlightCard className="gs-span-4">
-              <div style={{ width: "42px", height: "42px", borderRadius: "13px", background: "var(--gs-primary-soft)", color: "var(--gs-primary)", display: "grid", placeItems: "center", marginBlockEnd: "0.9rem" }}>
-                <CheckCircleIcon size={21} />
-              </div>
-              <h3 style={{ margin: "0 0 0.4rem", fontSize: "1.05rem" }}>{t("۱. انتخاب برند و مبلغ", "1. Pick Brand & Amount")}</h3>
-              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.87rem", lineHeight: 1.7 }}>
-                {t("برند، ریجن و مبلغ دلخواه گیفت‌کارت را انتخاب کرده و به سبد خرید اضافه کنید.", "Choose your favorite gaming or digital brand, region, and denomination.")}
+              <div style={{ marginBlockEnd: "0.7rem", color: "var(--gs-text)" }}><CheckCircleIcon size={20} /></div>
+              <h3 style={{ margin: "0 0 0.35rem", fontSize: "0.98rem" }}>{t("۱. انتخاب محصول و پیکربندی", "1. Select & Configure")}</h3>
+              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.85rem", lineHeight: 1.75 }}>
+                {t("ریجن و مبلغ گیفت‌کارت را انتخاب کنید یا برای کارت تریال، ۴ مشخصه الزامی کارت را ثبت نمایید.", "Choose your gift card region & value, or submit the 4 required cardholder fields for a trial card.")}
               </p>
             </SpotlightCard>
 
             <SpotlightCard className="gs-span-4">
-              <div style={{ width: "42px", height: "42px", borderRadius: "13px", background: "var(--gs-secondary-soft)", color: "var(--gs-secondary)", display: "grid", placeItems: "center", marginBlockEnd: "0.9rem" }}>
-                <ShieldIcon size={21} />
-              </div>
-              <h3 style={{ margin: "0 0 0.4rem", fontSize: "1.05rem" }}>{t("۲. پرداخت امن تومانی", "2. Fast Secure Payment")}</h3>
-              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.87rem", lineHeight: 1.7 }}>
-                {t("با کلیه کارت‌های عضو شتاب یا موجودی کیف پول، سفارش خود را در چند ثانیه تسویه کنید.", "Pay securely via local bank gateway or your instant wallet balance.")}
+              <div style={{ marginBlockEnd: "0.7rem", color: "var(--gs-text)" }}><ShieldIcon size={20} /></div>
+              <h3 style={{ margin: "0 0 0.35rem", fontSize: "0.98rem" }}>{t("۲. تسویه امن تومانی", "2. Secure Toman Payment")}</h3>
+              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.85rem", lineHeight: 1.75 }}>
+                {t("پرداخت آنلاین از طریق درگاه بانکی یا موجودی کیف پول با قیمت لحظه‌ای و تاییدشده سرور.", "Complete payment via bank gateway or wallet balance with authoritative server pricing.")}
               </p>
             </SpotlightCard>
 
             <SpotlightCard className="gs-span-4">
-              <div style={{ width: "42px", height: "42px", borderRadius: "13px", background: "rgba(16, 185, 129, 0.14)", color: "#10B981", display: "grid", placeItems: "center", marginBlockEnd: "0.9rem" }}>
-                <KeyIcon size={21} />
-              </div>
-              <h3 style={{ margin: "0 0 0.4rem", fontSize: "1.05rem" }}>{t("۳. تحویل آنی کد در پنل", "3. Instant Code Reveal")}</h3>
-              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.87rem", lineHeight: 1.7 }}>
-                {t("بلافاصله پس از پرداخت، کد اورجینال شما در بخش «سفارش‌های من» قابل مشاهده و کپی است.", "Reveal and copy your authentic code immediately inside your private vault.")}
+              <div style={{ marginBlockEnd: "0.7rem", color: "var(--gs-text)" }}><KeyIcon size={20} /></div>
+              <h3 style={{ margin: "0 0 0.35rem", fontSize: "0.98rem" }}>{t("۳. تحویل رمزنگاری‌شده در پنل", "3. Encrypted Vault Reveal")}</h3>
+              <p style={{ margin: 0, color: "var(--gs-muted)", fontSize: "0.85rem", lineHeight: 1.75 }}>
+                {t("کد گیفت‌کارت یا مشخصات ۱۶ رقمی/CVV/بیلینگ کارت ویزا فقط در پنل کاربری شما نمایش داده می‌شود.", "Your digital code or Visa card details (16-digit, expiry, CVV, US billing address) unlock solely in your account vault.")}
               </p>
             </SpotlightCard>
           </div>

@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useSyncExternalS
 import { rial, rialToToman } from "@/platform/money";
 
 export type Locale = "fa" | "en";
-export type ThemeMode = "dark" | "light";
+export type ThemeMode = "light" | "dark";
 
 interface LocaleContextValue {
   locale: Locale;
@@ -18,21 +18,21 @@ interface LocaleContextValue {
 const LocaleContext = createContext<LocaleContextValue>({
   locale: "fa",
   dir: "rtl",
-  theme: "dark",
+  theme: "light",
   toggleLocale: () => undefined,
   toggleTheme: () => undefined,
   t: (fa) => fa,
 });
 
 const themeListeners = new Set<() => void>();
-const THEME_STORAGE_KEY = "gs-theme";
+const THEME_STORAGE_KEY = "gs-studio-theme";
 
 function readThemeSnapshot(): ThemeMode {
   try {
     const v = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return v === "light" ? "light" : "dark";
+    return v === "dark" ? "dark" : "light";
   } catch {
-    return "dark";
+    return "light";
   }
 }
 
@@ -59,7 +59,7 @@ function writeTheme(next: ThemeMode): void {
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocale] = useState<Locale>("fa");
-  const theme = useSyncExternalStore<ThemeMode>(subscribeTheme, readThemeSnapshot, () => "dark");
+  const theme = useSyncExternalStore<ThemeMode>(subscribeTheme, readThemeSnapshot, () => "light");
   const dir = locale === "fa" ? "rtl" : "ltr";
 
   useEffect(() => {
@@ -72,7 +72,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   const toggleLocale = () => setLocale((prev) => (prev === "fa" ? "en" : "fa"));
-  const toggleTheme = () => writeTheme(theme === "dark" ? "light" : "dark");
+  const toggleTheme = () => writeTheme(theme === "light" ? "dark" : "light");
   const t = (fa: string, en: string) => (locale === "fa" ? fa : en);
 
   return (

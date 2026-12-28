@@ -4,13 +4,13 @@ import "@/ui/styles/tokens.css";
 import { LocaleProvider } from "@/ui/components/LocaleProvider";
 
 export const metadata: Metadata = {
-  title: "گیفت‌استور | خرید آنی گیفت‌کارت گیمینگ و دیجیتال",
-  description: "فروشگاه تخصصی خرید آنی گیفت‌کارت استیم، پلی‌استیشن، ایکس‌باکس، اپل، گوگل‌پلی و ریزر گلد با قیمت شفاف تومانی و تحویل فوری.",
+  title: "ولوکارت | خرید گیفت‌کارت اورجینال و کارت پرداخت تریال ویزا",
+  description: "فروشگاه تخصصی گیفت‌کارت‌های گیمینگ و اپلیکیشن (Xbox، PlayStation، Steam، Apple، PUBG UC) و کارت‌های پرداخت تریال ویزا آمریکا (Adobe، Vercel، Canva، LinkedIn).",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="fa" dir="rtl" data-theme="dark">
+    <html lang="fa" dir="rtl" data-theme="light">
       <body>
         <LocaleProvider>{children}</LocaleProvider>
       </body>
