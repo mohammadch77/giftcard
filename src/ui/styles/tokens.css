@@ -1,4 +1,4 @@
-/* VeloCard — GIFTPRO-Inspired Architectural Studio Design System
+/* VeloCard — GIFTPRO-Inspired Architectural Studio Design System (Fully Responsive)
  * Default: Cool Ice-Slate Frosted Studio Light Mode (#DCE5EF / #FFFFFF / #1A1D24 / #FF443B / #F7B731)
  * Optional Dark Mode ([data-theme="dark"]) preserves approved palette tokens:
  *   #0B0D14 · #171B29 · #8B5CF6 · #22D3EE · #F8FAFC · #94A3B8
@@ -29,7 +29,7 @@ html[data-theme="light"] {
   --gs-card: #FFFFFF;
   --gs-card-solid: #FFFFFF;
   --gs-card-glass: rgba(255, 255, 255, 0.74);
-  --gs-glass-bar: rgba(255, 255, 255, 0.66);
+  --gs-glass-bar: rgba(255, 255, 255, 0.68);
   --gs-pill-btn: #FFFFFF;
   --gs-primary: #1A1D24;
   --gs-primary-hover: #0F172A;
@@ -51,8 +51,8 @@ html[data-theme="light"] {
   --gs-shadow-bar: 0 14px 36px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92);
   --gs-shadow-card: 0 16px 36px rgba(15, 23, 42, 0.075);
   --gs-shadow-pill: 0 10px 24px rgba(15, 23, 42, 0.09), 0 1px 2px rgba(15, 23, 42, 0.05);
-  --gs-input-bg: rgba(255, 255, 255, 0.72);
-  --gs-topbar-bg: rgba(226, 235, 245, 0.76);
+  --gs-input-bg: rgba(255, 255, 255, 0.78);
+  --gs-topbar-bg: rgba(226, 235, 245, 0.82);
   --gs-success: #16A34A;
   --gs-warn: #D97706;
   --gs-danger: #EF4444;
@@ -69,8 +69,8 @@ html[data-theme="dark"] {
   --gs-stage-bg: linear-gradient(160deg, #171B29 0%, #111521 100%);
   --gs-card: #171B29;
   --gs-card-solid: #171B29;
-  --gs-card-glass: rgba(23, 27, 41, 0.86);
-  --gs-glass-bar: rgba(23, 27, 41, 0.78);
+  --gs-card-glass: rgba(23, 27, 41, 0.88);
+  --gs-glass-bar: rgba(23, 27, 41, 0.82);
   --gs-pill-btn: #23293D;
   --gs-primary: #8B5CF6;
   --gs-primary-hover: #7C3AED;
@@ -93,7 +93,7 @@ html[data-theme="dark"] {
   --gs-shadow-card: 0 18px 36px rgba(0, 0, 0, 0.35);
   --gs-shadow-pill: 0 10px 24px rgba(0, 0, 0, 0.35);
   --gs-input-bg: rgba(11, 13, 20, 0.65);
-  --gs-topbar-bg: rgba(11, 13, 20, 0.84);
+  --gs-topbar-bg: rgba(11, 13, 20, 0.88);
   --gs-success: #22C55E;
   --gs-warn: #F59E0B;
   --gs-danger: #EF4444;
@@ -106,7 +106,9 @@ html[data-theme="dark"] {
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
   min-height: 100%;
+  overflow-x: clip;
   background: var(--gs-bg);
   color: var(--gs-text);
   font-family: var(--gs-font-fa);
@@ -137,17 +139,22 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
-/* Minimalist GIFTPRO Header */
+img {
+  max-width: 100%;
+}
+
+/* Minimalist Responsive GIFTPRO Header */
 .gs-topbar {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 45;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding-block: 0.9rem;
-  padding-inline: clamp(1rem, 4vw, 3rem);
+  gap: 0.75rem;
+  min-height: 62px;
+  padding-block: 0.72rem;
+  padding-inline: clamp(0.9rem, 3.5vw, 3rem);
   background: var(--gs-topbar-bg);
   backdrop-filter: blur(22px) saturate(1.2);
   border-block-end: 1px solid var(--gs-border);
@@ -156,11 +163,12 @@ button, input, select, textarea {
 .gs-brand {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.55rem;
   font-weight: 800;
   letter-spacing: -0.025em;
-  font-size: 1.06rem;
+  font-size: 1.04rem;
   color: var(--gs-text);
+  flex-shrink: 0;
 }
 
 .gs-brand-mark {
@@ -172,21 +180,22 @@ button, input, select, textarea {
   background: var(--gs-text);
   color: var(--gs-card);
   font-weight: 900;
+  flex-shrink: 0;
 }
 
 .gs-nav {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  flex-wrap: wrap;
 }
 
 .gs-nav-link {
-  padding: 0.45rem 0.9rem;
+  padding: 0.45rem 0.85rem;
   border-radius: 999px;
   font-size: 0.88rem;
   font-weight: 500;
   color: var(--gs-muted);
+  white-space: nowrap;
   transition: color 0.16s ease, background 0.16s ease;
 }
 
@@ -199,20 +208,30 @@ button, input, select, textarea {
 .gs-nav-actions {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.gs-desktop-only {
+  display: inline-flex;
+}
+
+.gs-nav-mobile-trigger {
+  display: none;
 }
 
 .gs-icon-btn {
   position: relative;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--gs-text);
   display: grid;
   place-items: center;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -223,8 +242,8 @@ button, input, select, textarea {
 
 .gs-cart-count {
   position: absolute;
-  top: -2px;
-  inset-inline-end: -2px;
+  top: -1px;
+  inset-inline-end: -1px;
   min-width: 17px;
   height: 17px;
   padding-inline: 4px;
@@ -237,27 +256,67 @@ button, input, select, textarea {
   place-items: center;
 }
 
+/* Mobile Slide-Down Navigation Sheet */
+.gs-mobile-nav-backdrop {
+  position: fixed;
+  inset: 62px 0 0 0;
+  z-index: 44;
+  background: rgba(15, 23, 42, 0.34);
+  backdrop-filter: blur(6px);
+}
+
+.gs-mobile-nav-panel {
+  background: var(--gs-card-solid);
+  border-block-end: 1px solid var(--gs-border);
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.16);
+  padding: 1rem 1.1rem 1.25rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.gs-mobile-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.78rem 0.9rem;
+  border-radius: 12px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--gs-text);
+  background: var(--gs-bg-elevated);
+}
+
 /* Container */
 .gs-container {
   width: min(1220px, 100%);
   margin-inline: auto;
-  padding-inline: clamp(1rem, 3.5vw, 2.5rem);
-  padding-block: clamp(1.25rem, 2.5vw, 2.25rem);
+  padding-inline: clamp(0.9rem, 3.2vw, 2.5rem);
+  padding-block: clamp(1rem, 2.5vw, 2.25rem);
 }
 
 /* GIFTPRO Architectural Hero Showcase */
 .gs-hero-stage {
   position: relative;
-  border-radius: 32px;
-  padding: clamp(1.4rem, 3.5vw, 2.75rem) clamp(1.4rem, 4vw, 3.25rem);
+  border-radius: 30px;
+  padding: clamp(1.15rem, 3.2vw, 2.75rem) clamp(1.15rem, 3.8vw, 3.1rem);
   background: var(--gs-stage-bg);
   border: 1px solid var(--gs-specular);
   box-shadow: var(--gs-shadow-stage);
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.92fr) auto;
-  gap: clamp(1.5rem, 3.5vw, 3rem);
+  gap: clamp(1.25rem, 3vw, 2.8rem);
   align-items: center;
   overflow: hidden;
+}
+
+.gs-hero-stage > * {
+  min-width: 0;
+}
+
+/* Product Detail 2-Column Split (replaces inline gridTemplateColumns) */
+.gs-product-detail-grid {
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  align-items: start;
 }
 
 .gs-hero-media-wrap {
@@ -265,9 +324,10 @@ button, input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 26px;
+  border-radius: 24px;
   overflow: hidden;
   aspect-ratio: 16 / 10;
+  width: 100%;
   background: #DCE5EF;
 }
 
@@ -292,38 +352,44 @@ html[data-theme="dark"] .gs-hero-media-wrap {
 .gs-hero-copy {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.4rem;
+  min-width: 0;
 }
 
 .gs-hero-title {
   margin: 0;
-  font-size: clamp(1.85rem, 3.2vw, 2.65rem);
-  line-height: 1.18;
+  font-size: clamp(1.55rem, 3.2vw, 2.6rem);
+  line-height: 1.2;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
   color: var(--gs-text);
+  overflow-wrap: break-word;
 }
 
 .gs-hero-sub {
-  margin: 0 0 1.4rem 0;
+  margin: 0 0 1.2rem 0;
   color: var(--gs-muted);
-  font-size: 1.12rem;
+  font-size: clamp(0.92rem, 1.6vw, 1.1rem);
   font-weight: 400;
 }
 
 /* Signature GIFTPRO Minimal Hairline Select */
 .gs-underline-select {
-  width: min(320px, 100%);
+  width: min(360px, 100%);
+  max-width: 100%;
   padding: 0.65rem 0.2rem;
   border: none;
   border-bottom: 1px solid var(--gs-border-strong);
   background: transparent;
   color: var(--gs-text);
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 500;
   outline: none;
   cursor: pointer;
-  margin-block-end: 1.65rem;
+  margin-block-end: 1.45rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
   transition: border-color 0.18s ease;
 }
 
@@ -339,17 +405,18 @@ html[data-theme="dark"] .gs-hero-media-wrap {
 .gs-hero-action-row {
   display: flex;
   align-items: center;
-  gap: 1.35rem;
+  gap: 1.15rem;
   flex-wrap: wrap;
 }
 
-/* Sculpted Elevated White Pill Button (GIFTPRO "Add to Card") */
+/* Sculpted Elevated White Pill Button */
 .gs-btn-studio-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.78rem 1.75rem;
+  min-height: 44px;
+  padding: 0.72rem 1.65rem;
   border-radius: 999px;
   border: 1px solid var(--gs-specular);
   background: var(--gs-pill-btn);
@@ -381,7 +448,7 @@ html[data-theme="dark"] .gs-hero-media-wrap {
   padding: 0;
   cursor: pointer;
   background: rgba(100, 116, 139, 0.28);
-  transition: height 0.22s ease, background 0.22s ease;
+  transition: height 0.22s ease, width 0.22s ease, background 0.22s ease;
 }
 
 .gs-hero-dot[data-active="true"] {
@@ -393,25 +460,39 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   background: #F8FAFC;
 }
 
-/* GIFTPRO Frosted Filter Bar */
-.gs-filter-bar {
-  margin-block: 1.5rem 2rem;
-  padding: 1.05rem 1.35rem;
-  border-radius: 24px;
+/* GIFTPRO Frosted Filter Toolbar (Responsive + Mobile Collapsible) */
+.gs-filter-shell {
+  margin-block: 1.35rem 1.65rem;
+  padding: 1rem 1.25rem;
+  border-radius: 22px;
   background: var(--gs-glass-bar);
   backdrop-filter: blur(24px);
   border: 1px solid var(--gs-specular);
   box-shadow: var(--gs-shadow-bar);
+}
+
+.gs-mobile-filter-bar {
+  display: none;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.gs-filter-bar {
   display: grid;
-  grid-template-columns: minmax(140px, 0.95fr) minmax(195px, 1.3fr) minmax(150px, 1fr) minmax(145px, 1fr) minmax(180px, 1.15fr);
-  gap: 0.9rem;
+  grid-template-columns: minmax(135px, 0.95fr) minmax(195px, 1.3fr) minmax(150px, 1fr) minmax(145px, 1fr) minmax(175px, 1.15fr);
+  gap: 0.85rem;
   align-items: end;
+}
+
+.gs-filter-bar > * {
+  min-width: 0;
 }
 
 .gs-filter-field {
   display: flex;
   flex-direction: column;
-  gap: 0.42rem;
+  gap: 0.38rem;
+  min-width: 0;
 }
 
 .gs-filter-label {
@@ -426,7 +507,9 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
 .gs-pill-input,
 .gs-pill-select {
   width: 100%;
-  padding: 0.55rem 0.9rem;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0.5rem 0.85rem;
   border-radius: 999px;
   border: 1px solid var(--gs-border);
   background: var(--gs-input-bg);
@@ -448,29 +531,58 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   color: var(--gs-text);
 }
 
-/* Signature GIFTPRO Two-Piece Floating Split Product Cards */
+/* Scrollable Category Pill Strip */
+.gs-cat-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1.35rem;
+}
+
+.gs-cat-tabs {
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-block: 2px;
+  min-width: 0;
+}
+
+.gs-cat-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.gs-cat-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* Signature GIFTPRO Two-Piece Floating Split Product Grid */
 .gs-store-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.65rem;
+  gap: 1.55rem;
 }
 
 .gs-split-card {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .gs-split-card:hover {
-  transform: translateY(-5px);
+  transform: translateY(-4px);
 }
 
 .gs-split-top {
   position: relative;
-  height: 138px;
+  height: 136px;
   border-radius: 20px;
-  padding: 1.1rem 1.25rem;
+  padding: 1.05rem 1.2rem;
   color: #FFFFFF;
   display: flex;
   flex-direction: column;
@@ -484,11 +596,12 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   background: var(--gs-card);
   border: 1px solid var(--gs-border);
   box-shadow: var(--gs-shadow-card);
-  padding: 1.05rem 1.2rem 1.15rem;
+  padding: 1rem 1.15rem 1.1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.52rem;
   flex: 1;
+  min-width: 0;
 }
 
 .gs-avail-pill {
@@ -496,6 +609,7 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   align-items: center;
   gap: 0.36rem;
   width: fit-content;
+  max-width: 100%;
   padding: 0.16rem 0.62rem;
   border-radius: 999px;
   font-size: 0.72rem;
@@ -516,13 +630,14 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   height: 6px;
   border-radius: 999px;
   background: currentColor;
+  flex-shrink: 0;
 }
 
 .gs-price-row {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.65rem;
   margin-block-start: auto;
   padding-block-start: 0.45rem;
 }
@@ -535,11 +650,49 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
 }
 
 .gs-price-now {
-  font-size: 1.12rem;
+  font-size: 1.08rem;
   font-weight: 800;
   color: var(--gs-text);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+}
+
+/* Reusable Responsive Form, Trust, Denomination & CTA Grids */
+.gs-form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.gs-form-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.gs-trust-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.gs-denom-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.55rem;
+}
+
+.gs-product-cta-bar {
+  padding: 1.05rem 1.2rem;
+  border-radius: 20px;
+  background: var(--gs-card);
+  border: 1px solid var(--gs-border);
+  box-shadow: var(--gs-shadow-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
 }
 
 /* Clean Buttons & Inputs */
@@ -548,7 +701,8 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  padding: 0.6rem 1.15rem;
+  min-height: 40px;
+  padding: 0.56rem 1.1rem;
   border-radius: 12px;
   font-weight: 600;
   font-size: 0.86rem;
@@ -584,9 +738,11 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   color: var(--gs-buy-text);
   border-color: transparent;
   border-radius: 12px;
-  padding: 0.52rem 1.45rem;
+  min-height: 40px;
+  padding: 0.5rem 1.35rem;
   font-weight: 700;
   box-shadow: 0 6px 16px rgba(247, 183, 49, 0.34);
+  flex-shrink: 0;
 }
 
 .gs-btn-buy:hover:not(:disabled) {
@@ -599,10 +755,12 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   color: #FFFFFF;
   border-color: transparent;
   border-radius: 10px;
-  padding: 0.48rem 1.05rem;
-  font-size: 0.84rem;
+  min-height: 36px;
+  padding: 0.44rem 0.95rem;
+  font-size: 0.83rem;
   font-weight: 600;
   box-shadow: 0 6px 16px rgba(255, 68, 59, 0.28);
+  white-space: nowrap;
 }
 
 .gs-btn-coral:hover:not(:disabled) {
@@ -625,7 +783,9 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
 .gs-select,
 .gs-textarea {
   width: 100%;
-  padding: 0.65rem 0.9rem;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0.6rem 0.85rem;
   border-radius: 12px;
   border: 1px solid var(--gs-border);
   background: var(--gs-card);
@@ -660,30 +820,32 @@ html[data-theme="dark"] .gs-hero-dot[data-active="true"] {
   background: var(--gs-card-solid);
   border-inline-start: 1px solid var(--gs-border);
   box-shadow: -16px 0 48px rgba(15, 23, 42, 0.16);
-  padding: 1.5rem;
+  padding: 1.25rem;
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 1rem;
   overflow-y: auto;
 }
 
-/* Clean Studio Card (no neon spotlight gimmick) */
+/* Clean Studio Card */
 .gs-card {
   position: relative;
-  border-radius: 22px;
+  border-radius: 20px;
   background: var(--gs-card-glass);
   backdrop-filter: blur(18px);
   border: 1px solid var(--gs-specular);
   box-shadow: var(--gs-shadow-card);
-  padding: 1.35rem;
+  padding: 1.25rem;
   overflow: hidden;
+  min-width: 0;
   transition: border-color 0.18s ease, transform 0.18s ease;
 }
 
 .gs-bento {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 1.25rem;
+  gap: 1.15rem;
 }
 
 .gs-span-6 { grid-column: span 6; }
@@ -717,7 +879,7 @@ html[data-theme="dark"] .gs-badge[data-tone="violet"] { color: #C4B5FD; }
 .gs-shell {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
-  min-height: calc(100vh - 68px);
+  min-height: calc(100vh - 62px);
 }
 
 .gs-shell[data-collapsed="true"] {
@@ -739,7 +901,8 @@ html[data-theme="dark"] .gs-badge[data-tone="violet"] { color: #C4B5FD; }
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.68rem 0.85rem;
+  min-height: 42px;
+  padding: 0.62rem 0.85rem;
   border-radius: 12px;
   border: 1px solid transparent;
   background: transparent;
@@ -765,19 +928,21 @@ html[data-theme="dark"] .gs-badge[data-tone="violet"] { color: #C4B5FD; }
 
 .gs-grid-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 1rem;
 }
 
 .gs-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.9rem;
 }
 
 .gs-table-wrap {
+  width: 100%;
   overflow-x: auto;
-  border-radius: 18px;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 16px;
   border: 1px solid var(--gs-border);
   background: var(--gs-card);
 }
@@ -785,14 +950,15 @@ html[data-theme="dark"] .gs-badge[data-tone="violet"] { color: #C4B5FD; }
 .gs-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
 .gs-table th,
 .gs-table td {
-  padding: 0.78rem 0.95rem;
+  padding: 0.72rem 0.85rem;
   text-align: start;
   border-block-end: 1px solid var(--gs-border);
+  white-space: nowrap;
 }
 
 .gs-table th {
@@ -815,11 +981,11 @@ html[data-theme="dark"] .gs-badge[data-tone="violet"] { color: #C4B5FD; }
 
 /* Clean Editorial Footer */
 .gs-footer {
-  margin-block-start: 4.5rem;
+  margin-block-start: 3.5rem;
   border-block-start: 1px solid var(--gs-border);
   background: var(--gs-card-glass);
   backdrop-filter: blur(18px);
-  padding-block: 3rem 2.2rem;
+  padding-block: 2.5rem 2rem;
 }
 
 .gs-footer-grid {
@@ -830,33 +996,165 @@ html[data-theme="dark"] .gs-badge[data-tone="violet"] { color: #C4B5FD; }
 
 .gs-mobile-only { display: none; }
 
+/* Tablet & Small Laptop (<= 1024px) */
 @media (max-width: 1024px) {
-  .gs-hero-stage { grid-template-columns: 1fr; }
-  .gs-hero-dots { flex-direction: row; justify-content: center; }
-  .gs-hero-dot { width: 22px; height: 3px; }
-  .gs-hero-dot[data-active="true"] { width: 38px; height: 3px; }
-  .gs-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gs-store-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gs-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gs-hero-stage,
+  .gs-product-detail-grid {
+    grid-template-columns: 1fr;
+    gap: 1.4rem;
+  }
+  .gs-hero-dots {
+    flex-direction: row;
+    justify-content: center;
+  }
+  .gs-hero-dot {
+    width: 24px;
+    height: 4px;
+  }
+  .gs-hero-dot[data-active="true"] {
+    width: 40px;
+    height: 4px;
+  }
+  .gs-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gs-store-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+  .gs-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gs-span-4 {
+    grid-column: span 6;
+  }
 }
 
-@media (max-width: 720px) {
-  .gs-filter-bar { grid-template-columns: 1fr; }
-  .gs-store-grid { grid-template-columns: 1fr; }
-  .gs-span-6, .gs-span-4, .gs-span-8 { grid-column: span 12; }
-  .gs-footer-grid { grid-template-columns: 1fr; }
-  .gs-shell, .gs-shell[data-collapsed="true"] { grid-template-columns: 1fr; }
-  .gs-sidebar { display: none; }
+/* Compact Header Switch (<= 880px) */
+@media (max-width: 880px) {
+  .gs-nav,
+  .gs-desktop-only {
+    display: none;
+  }
+  .gs-nav-mobile-trigger {
+    display: grid;
+  }
+  .gs-shell,
+  .gs-shell[data-collapsed="true"] {
+    grid-template-columns: 1fr;
+  }
+  .gs-sidebar {
+    display: none;
+  }
   .gs-sidebar[data-mobile-open="true"] {
     display: flex;
     position: fixed;
-    inset-block: 68px 0;
+    inset-block: 62px 0;
     inset-inline-start: 0;
-    width: min(290px, 85vw);
+    width: min(290px, 84vw);
     z-index: 50;
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.35);
+    background: var(--gs-card-solid);
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.28);
   }
-  .gs-mobile-only { display: inline-flex; }
+  .gs-mobile-only {
+    display: inline-flex;
+  }
+}
+
+/* Mobile Phones (<= 640px) */
+@media (max-width: 640px) {
+  .gs-hero-stage {
+    border-radius: 22px;
+    padding: 1.05rem;
+    gap: 1.05rem;
+  }
+  .gs-hero-media-wrap {
+    border-radius: 16px;
+  }
+  .gs-underline-select {
+    width: 100%;
+    margin-block-end: 1.1rem;
+  }
+  .gs-hero-action-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .gs-btn-studio-pill {
+    width: 100%;
+  }
+  .gs-filter-shell {
+    padding: 0.8rem;
+    border-radius: 18px;
+    margin-block: 1rem 1.15rem;
+  }
+  .gs-mobile-filter-bar {
+    display: flex;
+  }
+  .gs-filter-bar[data-mobile-open="false"] {
+    display: none;
+  }
+  .gs-filter-bar[data-mobile-open="true"] {
+    display: grid;
+    grid-template-columns: 1fr;
+    margin-block-start: 0.85rem;
+    padding-block-start: 0.85rem;
+    border-block-start: 1px solid var(--gs-border);
+  }
+  .gs-filter-search-desktop {
+    display: none;
+  }
+  .gs-cat-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+  .gs-store-grid {
+    grid-template-columns: 1fr;
+    gap: 1.1rem;
+  }
+  .gs-split-top {
+    height: 118px;
+    border-radius: 18px;
+    padding: 0.95rem 1.1rem;
+  }
+  .gs-split-bottom {
+    border-radius: 18px;
+    padding: 0.95rem 1.05rem;
+  }
+  .gs-form-row-2,
+  .gs-form-row-3 {
+    grid-template-columns: 1fr;
+  }
+  .gs-denom-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gs-product-cta-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .gs-product-cta-bar .gs-btn-buy {
+    width: 100%;
+  }
+  .gs-span-6,
+  .gs-span-4,
+  .gs-span-8 {
+    grid-column: span 12;
+  }
+  .gs-footer-grid {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+  .gs-card {
+    padding: 1rem;
+    border-radius: 18px;
+  }
+}
+
+@media (max-width: 390px) {
+  .gs-trust-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

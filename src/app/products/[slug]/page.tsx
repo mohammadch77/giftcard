@@ -212,7 +212,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
       <TopNav active="store" cartCount={cartCount} onCartClick={() => setCartOpen(true)} />
 
       <div className="gs-container">
-        <div style={{ marginBlockEnd: "1.25rem", fontSize: "0.84rem", color: "var(--gs-muted)", display: "flex", gap: "0.5rem", alignItems: "center" }}>
+        <div style={{ marginBlockEnd: "1rem", fontSize: "0.82rem", color: "var(--gs-muted)", display: "flex", gap: "0.45rem", alignItems: "center", flexWrap: "wrap" }}>
           <Link href="/" style={{ fontWeight: 600, color: "var(--gs-text)" }}>{t("خانه", "Home")}</Link>
           <span>/</span>
           <span>{data?.product.category.name ?? t("فروشگاه", "Catalog")}</span>
@@ -233,16 +233,16 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
           </SpotlightCard>
         ) : (
           <>
-            <section className="gs-hero-stage" style={{ gridTemplateColumns: "minmax(0, 0.95fr) minmax(0, 1.15fr)", alignItems: "start" }}>
+            <section className="gs-hero-stage gs-product-detail-grid">
               {/* Visual Column */}
-              <div style={{ display: "grid", gap: "1rem" }}>
+              <div style={{ display: "grid", gap: "0.9rem", minWidth: 0 }}>
                 {heroArt ? (
                   <div className="gs-hero-media-wrap">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={heroArt} alt={data.product.name} className="gs-hero-media" />
                   </div>
                 ) : (
-                  <div style={{ padding: "1.5rem", borderRadius: "24px", background: "var(--gs-card-glass)", border: "1px solid var(--gs-specular)" }}>
+                  <div style={{ padding: "1.15rem", borderRadius: "20px", background: "var(--gs-card-glass)", border: "1px solid var(--gs-specular)" }}>
                     <SplitBrandCardTop
                       brandSlug={data.product.brand.slug}
                       brandName={data.product.brand.name}
@@ -253,16 +253,16 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                   </div>
                 )}
 
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.6rem" }}>
-                  <div className="gs-card" style={{ padding: "0.8rem", textAlign: "center", fontSize: "0.78rem", color: "var(--gs-muted)" }}>
+                <div className="gs-trust-grid">
+                  <div className="gs-card" style={{ padding: "0.75rem 0.55rem", textAlign: "center", fontSize: "0.76rem", color: "var(--gs-muted)" }}>
                     <div style={{ color: "var(--gs-text)", marginBlockEnd: "0.25rem" }}><ZapIcon size={16} /></div>
                     {isTrialCard ? t("تحویل ۱ تا ۵ ساعت", "1–5h Issuance") : t("تحویل آنی کد", "Instant Code")}
                   </div>
-                  <div className="gs-card" style={{ padding: "0.8rem", textAlign: "center", fontSize: "0.78rem", color: "var(--gs-muted)" }}>
+                  <div className="gs-card" style={{ padding: "0.75rem 0.55rem", textAlign: "center", fontSize: "0.76rem", color: "var(--gs-muted)" }}>
                     <div style={{ color: "var(--gs-text)", marginBlockEnd: "0.25rem" }}><ShieldIcon size={16} /></div>
                     {t("ضمانت ۱۰۰٪ اصالت", "100% Authentic")}
                   </div>
-                  <div className="gs-card" style={{ padding: "0.8rem", textAlign: "center", fontSize: "0.78rem", color: "var(--gs-muted)" }}>
+                  <div className="gs-card" style={{ padding: "0.75rem 0.55rem", textAlign: "center", fontSize: "0.76rem", color: "var(--gs-muted)" }}>
                     <div style={{ color: "var(--gs-text)", marginBlockEnd: "0.25rem" }}><KeyIcon size={16} /></div>
                     {t("تحویل امن در پنل", "Vault Delivery")}
                   </div>
@@ -270,7 +270,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
               </div>
 
               {/* Configurator Column */}
-              <div style={{ display: "grid", gap: "1.15rem" }}>
+              <div style={{ display: "grid", gap: "1.05rem", minWidth: 0 }}>
                 <div>
                   <span className="gs-avail-pill" data-kind={isTrialCard ? "manual" : "instant"} style={{ marginBlockEnd: "0.6rem" }}>
                     <span className="gs-avail-dot" />
@@ -299,12 +299,13 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                       {t("مشخصات صدور کارت پرداخت تریال (الزامی)", "Required Cardholder Details")}
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.7rem" }}>
+                    <div className="gs-form-row-2">
                       <label style={{ fontSize: "0.8rem", color: "var(--gs-muted)", display: "grid", gap: "0.3rem" }}>
                         <span>{t("نام (به لاتین) *", "First Name (Latin) *")}</span>
                         <input
                           className="gs-input"
                           dir="ltr"
+                          required
                           value={firstNameLatin}
                           onChange={(e) => setFirstNameLatin(e.target.value)}
                           placeholder="Mostafa"
@@ -315,6 +316,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                         <input
                           className="gs-input"
                           dir="ltr"
+                          required
                           value={lastNameLatin}
                           onChange={(e) => setLastNameLatin(e.target.value)}
                           placeholder="Javadi"
@@ -322,12 +324,13 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                       </label>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.7rem" }}>
+                    <div className="gs-form-row-2">
                       <label style={{ fontSize: "0.8rem", color: "var(--gs-muted)", display: "grid", gap: "0.3rem" }}>
                         <span>{t("تاریخ تولد میلادی (DOB) *", "Date of Birth (YYYY/MM/DD) *")}</span>
                         <input
                           className="gs-input"
                           dir="ltr"
+                          required
                           value={dobMiladi}
                           onChange={(e) => setDobMiladi(e.target.value)}
                           placeholder="1998/02/09"
@@ -338,6 +341,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                         <input
                           className="gs-input"
                           dir="ltr"
+                          required
                           value={telegramId}
                           onChange={(e) => setTelegramId(e.target.value)}
                           placeholder="@username"
@@ -386,7 +390,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                       <div style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--gs-muted)", marginBlockEnd: "0.45rem" }}>
                         {t("انتخاب مبلغ / پکیج", "Select Denomination")}
                       </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "0.55rem" }}>
+                      <div className="gs-denom-grid">
                         {visibleVariants.map((v) => {
                           const face = formatFaceValue(v.faceValue, v.faceCurrency) ?? v.name;
                           const isSel = v.variantId === activeVariant.variantId;
@@ -427,20 +431,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                 )}
 
                 {/* Summary & Buy CTA */}
-                <div
-                  style={{
-                    padding: "1.1rem 1.25rem",
-                    borderRadius: "20px",
-                    background: "var(--gs-card)",
-                    border: "1px solid var(--gs-border)",
-                    boxShadow: "var(--gs-shadow-card)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: "1rem",
-                  }}
-                >
+                <div className="gs-product-cta-bar">
                   <div>
                     <div style={{ fontSize: "0.76rem", color: "var(--gs-muted)" }}>{t("مبلغ قابل پرداخت", "Total Price")}</div>
                     {activeVariant.onSale && (

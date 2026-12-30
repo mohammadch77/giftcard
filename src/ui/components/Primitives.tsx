@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CartIcon, MenuIcon, MoonIcon, ShieldIcon, SunIcon, ZapIcon } from "./Icons";
+import { CartIcon, CloseIcon, MenuIcon, MoonIcon, ShieldIcon, SunIcon, ZapIcon } from "./Icons";
 import { useLocale } from "./LocaleProvider";
 
 export function SpotlightCard({
@@ -39,75 +39,133 @@ export function TopNav({
   onCartClick?: () => void;
 }) {
   const { locale, theme, toggleLocale, toggleTheme, t } = useLocale();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   return (
-    <header className="gs-topbar">
-      <Link href="/" className="gs-brand">
-        <span className="gs-brand-mark" aria-hidden="true">V</span>
-        <span>{t("ولوکارت", "VELOCARD")}</span>
-      </Link>
+    <>
+      <header className="gs-topbar">
+        <Link href="/" className="gs-brand" onClick={() => setMobileMenuOpen(false)}>
+          <span className="gs-brand-mark" aria-hidden="true">V</span>
+          <span>{t("ولوکارت", "VELOCARD")}</span>
+        </Link>
 
-      <nav className="gs-nav" aria-label="Primary Navigation">
-        <Link href="/" className="gs-nav-link" data-active={active === "store"}>
-          {t("خانه", "Home")}
-        </Link>
-        <Link href="/#catalog" className="gs-nav-link">
-          {t("گیفت‌کارت‌ها", "Gift Cards")}
-        </Link>
-        <Link href="/#trial-cards" className="gs-nav-link">
-          {t("کارت‌های تریال", "Trial Cards")}
-        </Link>
-        <Link href="/#how-it-works" className="gs-nav-link">
-          {t("راهنمای خرید", "Guide")}
-        </Link>
-        {active === "admin" && (
-          <Link href="/admin" className="gs-nav-link" data-active="true">
-            {t("پنل مدیریت", "Admin")}
+        <nav className="gs-nav" aria-label="Primary Navigation">
+          <Link href="/" className="gs-nav-link" data-active={active === "store"}>
+            {t("خانه", "Home")}
           </Link>
-        )}
-      </nav>
+          <Link href="/#catalog" className="gs-nav-link">
+            {t("گیفت‌کارت‌ها", "Gift Cards")}
+          </Link>
+          <Link href="/#trial-cards" className="gs-nav-link">
+            {t("کارت‌های تریال", "Trial Cards")}
+          </Link>
+          <Link href="/#how-it-works" className="gs-nav-link">
+            {t("راهنمای خرید", "Guide")}
+          </Link>
+          {active === "admin" && (
+            <Link href="/admin" className="gs-nav-link" data-active="true">
+              {t("پنل مدیریت", "Admin")}
+            </Link>
+          )}
+        </nav>
 
-      <div className="gs-nav-actions">
-        {onCartClick && (
+        <div className="gs-nav-actions">
+          {onCartClick && (
+            <button
+              type="button"
+              className="gs-icon-btn"
+              onClick={onCartClick}
+              aria-label={t("سبد خرید", "Shopping bag")}
+            >
+              <CartIcon size={18} />
+              {cartCount > 0 && <span className="gs-cart-count">{cartCount}</span>}
+            </button>
+          )}
+
           <button
             type="button"
-            className="gs-icon-btn"
-            onClick={onCartClick}
-            aria-label={t("سبد خرید", "Shopping bag")}
+            className="gs-icon-btn gs-desktop-only"
+            onClick={toggleTheme}
+            title={theme === "light" ? t("حالت تیره", "Dark Mode") : t("حالت روشن استودیویی", "Light Studio Mode")}
+            aria-label={t("تغییر تم", "Toggle theme")}
           >
-            <CartIcon size={18} />
-            {cartCount > 0 && <span className="gs-cart-count">{cartCount}</span>}
+            {theme === "light" ? <MoonIcon size={16} /> : <SunIcon size={16} />}
           </button>
-        )}
 
-        <button
-          type="button"
-          className="gs-icon-btn"
-          onClick={toggleTheme}
-          title={theme === "light" ? t("حالت تیره", "Dark Mode") : t("حالت روشن استودیویی", "Light Studio Mode")}
-          aria-label={t("تغییر تم", "Toggle theme")}
-        >
-          {theme === "light" ? <MoonIcon size={16} /> : <SunIcon size={16} />}
-        </button>
+          <button
+            type="button"
+            className="gs-icon-btn gs-desktop-only"
+            onClick={toggleLocale}
+            title={t("تغییر زبان", "Switch Language")}
+            style={{ fontSize: "0.74rem", fontWeight: 700 }}
+          >
+            {locale === "fa" ? "EN" : "فا"}
+          </button>
 
-        <button
-          type="button"
-          className="gs-icon-btn"
-          onClick={toggleLocale}
-          title={t("تغییر زبان", "Switch Language")}
-          style={{ fontSize: "0.74rem", fontWeight: 700 }}
-        >
-          {locale === "fa" ? "EN" : "فا"}
-        </button>
+          <Link href="/account" className="gs-nav-link gs-desktop-only" style={{ paddingInline: "0.6rem" }}>
+            {t("ورود", "Log in")}
+          </Link>
 
-        <Link href="/account" className="gs-nav-link" style={{ paddingInline: "0.6rem" }}>
-          {t("ورود", "Log in")}
-        </Link>
+          <Link href="/account" className="gs-btn gs-btn-coral">
+            {t("حساب کاربری", "Sign up")}
+          </Link>
 
-        <Link href="/account" className="gs-btn gs-btn-coral">
-          {t("ثبت‌نام", "Sign up")}
-        </Link>
-      </div>
-    </header>
+          <button
+            type="button"
+            className="gs-icon-btn gs-nav-mobile-trigger"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-expanded={mobileMenuOpen}
+            aria-label={t("منو", "Menu")}
+          >
+            {mobileMenuOpen ? <CloseIcon size={19} /> : <MenuIcon size={19} />}
+          </button>
+        </div>
+      </header>
+
+      {mobileMenuOpen && (
+        <div className="gs-mobile-nav-backdrop" onClick={() => setMobileMenuOpen(false)}>
+          <nav
+            className="gs-mobile-nav-panel"
+            aria-label={t("منوی موبایل", "Mobile Navigation")}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Link href="/" className="gs-mobile-nav-link" onClick={() => setMobileMenuOpen(false)}>
+              <span>{t("خانه", "Home")}</span>
+            </Link>
+            <Link href="/#catalog" className="gs-mobile-nav-link" onClick={() => setMobileMenuOpen(false)}>
+              <span>{t("گیفت‌کارت‌ها", "Gift Cards")}</span>
+            </Link>
+            <Link href="/#trial-cards" className="gs-mobile-nav-link" onClick={() => setMobileMenuOpen(false)}>
+              <span>{t("کارت‌های پرداخت تریال", "Trial Cards")}</span>
+            </Link>
+            <Link href="/#how-it-works" className="gs-mobile-nav-link" onClick={() => setMobileMenuOpen(false)}>
+              <span>{t("راهنمای خرید", "Guide")}</span>
+            </Link>
+            <Link href="/account" className="gs-mobile-nav-link" onClick={() => setMobileMenuOpen(false)}>
+              <span>{t("ورود و پنل کاربری", "Account & Orders")}</span>
+            </Link>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginBlockStart: "0.4rem" }}>
+              <button
+                type="button"
+                className="gs-btn"
+                onClick={toggleTheme}
+              >
+                {theme === "light" ? <MoonIcon size={15} /> : <SunIcon size={15} />}
+                <span>{theme === "light" ? t("حالت تیره", "Dark") : t("حالت روشن", "Light")}</span>
+              </button>
+              <button
+                type="button"
+                className="gs-btn"
+                onClick={toggleLocale}
+              >
+                <span>{locale === "fa" ? "English (LTR)" : "فارسی (RTL)"}</span>
+              </button>
+            </div>
+          </nav>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -167,15 +225,15 @@ export function StoreFooter() {
 
         <div
           style={{
-            marginBlockStart: "2.25rem",
-            paddingBlockStart: "1.25rem",
+            marginBlockStart: "2rem",
+            paddingBlockStart: "1.15rem",
             borderBlockStart: "1px solid var(--gs-border)",
             display: "flex",
             justifyContent: "space-between",
             flexWrap: "wrap",
-            gap: "0.75rem",
+            gap: "0.65rem",
             color: "var(--gs-muted)",
-            fontSize: "0.8rem",
+            fontSize: "0.78rem",
           }}
         >
           <span>{t("© تمامی حقوق برای ولوکارت محفوظ است.", "© VeloCard. All rights reserved.")}</span>
@@ -215,17 +273,32 @@ export function SidebarShell({
 
   return (
     <div className="gs-shell" data-collapsed={collapsed}>
+      {mobileOpen && (
+        <div
+          style={{ position: "fixed", inset: "62px 0 0 0", background: "rgba(15,23,42,0.34)", zIndex: 49 }}
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
       <aside className="gs-sidebar" data-mobile-open={mobileOpen}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0.3rem 0.45rem 0.75rem" }}>
           {!collapsed && <strong style={{ fontSize: "0.85rem", color: "var(--gs-muted)" }}>{t(titleFa, titleEn)}</strong>}
           <button
             type="button"
-            className="gs-btn"
-            style={{ padding: "0.35rem 0.55rem" }}
+            className="gs-btn gs-desktop-only"
+            style={{ padding: "0.35rem 0.55rem", minHeight: "34px" }}
             onClick={() => setCollapsed((c) => !c)}
             aria-label={t("جمع‌کردن منو", "Toggle sidebar")}
           >
             <MenuIcon size={15} />
+          </button>
+          <button
+            type="button"
+            className="gs-btn gs-mobile-only"
+            style={{ padding: "0.35rem 0.55rem", minHeight: "34px" }}
+            onClick={() => setMobileOpen(false)}
+            aria-label={t("بستن منو", "Close menu")}
+          >
+            <CloseIcon size={15} />
           </button>
         </div>
         {items.map((item) => (
@@ -251,7 +324,7 @@ export function SidebarShell({
         <div style={{ marginBlockEnd: "1rem" }} className="gs-mobile-only">
           <button type="button" className="gs-btn" onClick={() => setMobileOpen((o) => !o)}>
             <MenuIcon size={16} />
-            <span>{t("منو", "Menu")}</span>
+            <span>{t("منوی پنل", "Panel Menu")}</span>
           </button>
         </div>
         {children}

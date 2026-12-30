@@ -122,6 +122,7 @@ export default function StorefrontPage() {
   const [minToman, setMinToman] = useState("");
   const [maxToman, setMaxToman] = useState("");
   const [search, setSearch] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
@@ -428,97 +429,115 @@ export default function StorefrontPage() {
           </div>
         </section>
 
-        {/* GIFTPRO Frosted Filter Toolbar */}
-        <section id="catalog" className="gs-filter-bar" aria-label={t("فیلتر فروشگاه", "Catalog Filters")}>
-          <div className="gs-filter-field">
-            <span className="gs-filter-label">{t("مرتب‌سازی", "Sort by")}</span>
-            <select
-              className="gs-pill-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+        {/* GIFTPRO Frosted Filter Toolbar (Compact & Collapsible on Mobile) */}
+        <section id="catalog" className="gs-filter-shell" aria-label={t("فیلتر فروشگاه", "Catalog Filters")}>
+          <div className="gs-mobile-filter-bar">
+            <input
+              className="gs-pill-input"
+              style={{ flex: 1 }}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("جستجو: استیم، اپل، Adobe...", "Search Steam, Apple, Adobe...")}
+            />
+            <button
+              type="button"
+              className={`gs-btn ${mobileFiltersOpen || hasFilters ? "gs-btn-primary" : ""}`}
+              style={{ borderRadius: "999px", paddingInline: "0.95rem", flexShrink: 0 }}
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              aria-expanded={mobileFiltersOpen}
             >
-              <option value="popular">{t("محبوب‌ترین", "Popular")}</option>
-              <option value="price_asc">{t("ارزان‌ترین", "Lowest Price")}</option>
-              <option value="price_desc">{t("گران‌ترین", "Highest Price")}</option>
-              <option value="discount">{t("بیشترین تخفیف", "Top Discount")}</option>
-            </select>
+              {t("فیلترها", "Filters")}
+            </button>
           </div>
 
-          <div className="gs-filter-field">
-            <span className="gs-filter-label">
-              <span>{t("قیمت (تومان)", "Price")}</span>
-              {hasFilters && (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  style={{ border: "none", background: "none", color: "#FF443B", fontWeight: 700, fontSize: "0.76rem", cursor: "pointer", padding: 0 }}
-                >
-                  {t("پاک کردن", "Clear")}
-                </button>
-              )}
-            </span>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: "0.4rem", alignItems: "center" }}>
+          <div className="gs-filter-bar" data-mobile-open={mobileFiltersOpen}>
+            <div className="gs-filter-field">
+              <span className="gs-filter-label">{t("مرتب‌سازی", "Sort by")}</span>
+              <select
+                className="gs-pill-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              >
+                <option value="popular">{t("محبوب‌ترین", "Popular")}</option>
+                <option value="price_asc">{t("ارزان‌ترین", "Lowest Price")}</option>
+                <option value="price_desc">{t("گران‌ترین", "Highest Price")}</option>
+                <option value="discount">{t("بیشترین تخفیف", "Top Discount")}</option>
+              </select>
+            </div>
+
+            <div className="gs-filter-field">
+              <span className="gs-filter-label">
+                <span>{t("قیمت (تومان)", "Price")}</span>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    style={{ border: "none", background: "none", color: "#FF443B", fontWeight: 700, fontSize: "0.76rem", cursor: "pointer", padding: 0 }}
+                  >
+                    {t("پاک کردن", "Clear")}
+                  </button>
+                )}
+              </span>
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)", gap: "0.4rem", alignItems: "center" }}>
+                <input
+                  className="gs-pill-input"
+                  inputMode="numeric"
+                  value={minToman}
+                  onChange={(e) => setMinToman(e.target.value.replace(/[^\d]/g, ""))}
+                  placeholder={t("از", "Min")}
+                />
+                <span style={{ fontSize: "0.75rem", color: "var(--gs-muted)" }}>{t("تا", "to")}</span>
+                <input
+                  className="gs-pill-input"
+                  inputMode="numeric"
+                  value={maxToman}
+                  onChange={(e) => setMaxToman(e.target.value.replace(/[^\d]/g, ""))}
+                  placeholder={t("تا", "Max")}
+                />
+              </div>
+            </div>
+
+            <div className="gs-filter-field">
+              <span className="gs-filter-label">{t("دسته‌بندی", "Category")}</span>
+              <select
+                className="gs-pill-select"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as typeof categoryFilter)}
+              >
+                <option value="">{t("همه محصولات", "All")}</option>
+                <option value="game-gift-card">{t("گیفت‌کارت بازی", "Game Gift Cards")}</option>
+                <option value="app-gift-card">{t("گیفت‌کارت اپلیکیشن", "App Gift Cards")}</option>
+                <option value="trial-accounts">{t("کارت پرداخت تریال (ویزا)", "Visa Trial Cards")}</option>
+              </select>
+            </div>
+
+            <div className="gs-filter-field">
+              <span className="gs-filter-label">{t("برند / سرویس", "Company")}</span>
+              <select className="gs-pill-select" value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)}>
+                <option value="">{t("همه", "All")}</option>
+                {allBrands.map((b) => (
+                  <option key={b.slug} value={b.slug}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="gs-filter-field gs-filter-search-desktop">
+              <span className="gs-filter-label">{t("جستجو", "Search")}</span>
               <input
                 className="gs-pill-input"
-                inputMode="numeric"
-                value={minToman}
-                onChange={(e) => setMinToman(e.target.value.replace(/[^\d]/g, ""))}
-                placeholder={t("از", "Min")}
-              />
-              <span style={{ fontSize: "0.75rem", color: "var(--gs-muted)" }}>{t("تا", "to")}</span>
-              <input
-                className="gs-pill-input"
-                inputMode="numeric"
-                value={maxToman}
-                onChange={(e) => setMaxToman(e.target.value.replace(/[^\d]/g, ""))}
-                placeholder={t("تا", "Max")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t("استیم، اپل، Adobe، پابجی...", "Steam, Apple, Adobe...")}
               />
             </div>
           </div>
-
-          <div className="gs-filter-field">
-            <span className="gs-filter-label">{t("دسته‌بندی", "Category")}</span>
-            <select
-              className="gs-pill-select"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value as typeof categoryFilter)}
-            >
-              <option value="">{t("همه محصولات", "All")}</option>
-              <option value="game-gift-card">{t("گیفت‌کارت بازی", "Game Gift Cards")}</option>
-              <option value="app-gift-card">{t("گیفت‌کارت اپلیکیشن", "App Gift Cards")}</option>
-              <option value="trial-accounts">{t("کارت پرداخت تریال (ویزا)", "Visa Trial Cards")}</option>
-            </select>
-          </div>
-
-          <div className="gs-filter-field">
-            <span className="gs-filter-label">{t("برند / سرویس", "Company")}</span>
-            <select className="gs-pill-select" value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)}>
-              <option value="">{t("همه", "All")}</option>
-              {allBrands.map((b) => (
-                <option key={b.slug} value={b.slug}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="gs-filter-field">
-            <span className="gs-filter-label">{t("جستجو", "Search")}</span>
-            <input
-              className="gs-pill-input"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("استیم، اپل، Adobe، پابجی...", "Steam, Apple, Adobe...")}
-            />
-          </div>
         </section>
 
-        {/* Quick Anchor & Segmented Switcher for Gift Cards vs Visa Trial Cards */}
-        <div
-          id="trial-cards"
-          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem", marginBlockEnd: "1.4rem" }}
-        >
-          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+        {/* Horizontal Scrollable Category Switcher */}
+        <div id="trial-cards" className="gs-cat-bar">
+          <div className="gs-cat-tabs">
             {[
               { id: "", fa: "همه محصولات", en: "All" },
               { id: "game-gift-card", fa: "گیفت‌کارت بازی", en: "Gaming" },
@@ -528,7 +547,7 @@ export default function StorefrontPage() {
               <button
                 key={tab.id}
                 type="button"
-                className={`gs-btn ${categoryFilter === tab.id ? "gs-btn-primary" : ""}`}
+                className={`gs-btn gs-cat-tab ${categoryFilter === tab.id ? "gs-btn-primary" : ""}`}
                 style={{ borderRadius: "999px", padding: "0.42rem 0.95rem", fontSize: "0.82rem" }}
                 onClick={() => setCategoryFilter(tab.id as typeof categoryFilter)}
               >
@@ -537,7 +556,7 @@ export default function StorefrontPage() {
             ))}
           </div>
 
-          <span style={{ fontSize: "0.82rem", color: "var(--gs-muted)", fontWeight: 500 }}>
+          <span style={{ fontSize: "0.82rem", color: "var(--gs-muted)", fontWeight: 500, flexShrink: 0 }}>
             {t(`${filteredGroups.length} سرویس فعال`, `${filteredGroups.length} items`)}
           </span>
         </div>

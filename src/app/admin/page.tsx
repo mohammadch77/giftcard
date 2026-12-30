@@ -496,7 +496,7 @@ export default function AdminConsolePage() {
                   <div style={{ display: "grid", gap: "0.55rem" }}>
                     <input className="gs-input" value={newProdName} onChange={(e) => setNewProdName(e.target.value)} placeholder={t("عنوان محصول (مثلاً گیفت‌کارت استیم)", "Product title")} />
                     <input className="gs-input" value={newProdSlug} onChange={(e) => setNewProdSlug(e.target.value)} placeholder="slug (e.g. steam-gift-card)" dir="ltr" />
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                    <div className="gs-form-row-2">
                       <select className="gs-select" value={newProdBrandId} onChange={(e) => setNewProdBrandId(e.target.value)}>
                         <option value="">{t("انتخاب برند", "Brand")}</option>
                         {(catalogDir?.brands ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -517,11 +517,11 @@ export default function AdminConsolePage() {
                       <option value="">{t("انتخاب محصول", "Select Product")}</option>
                       {(catalogDir?.products ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                    <div className="gs-form-row-2">
                       <input className="gs-input" value={varName} onChange={(e) => setVarName(e.target.value)} placeholder={t("عنوان (مثلاً $10 آمریکا)", "Name ($10 US)")} />
                       <input className="gs-input" value={varSku} onChange={(e) => setVarSku(e.target.value)} placeholder="SKU (e.g. STM-US-10)" dir="ltr" />
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.45rem" }}>
+                    <div className="gs-form-row-3">
                       <input className="gs-input" type="number" value={varFaceValue} onChange={(e) => setVarFaceValue(e.target.value)} placeholder="10" dir="ltr" />
                       <input className="gs-input" value={varFaceCurrency} onChange={(e) => setVarFaceCurrency(e.target.value)} placeholder="USD" dir="ltr" />
                       <select className="gs-select" value={varRegionId} onChange={(e) => setVarRegionId(e.target.value)}>
@@ -529,7 +529,7 @@ export default function AdminConsolePage() {
                         {(catalogDir?.regions ?? []).map((rg) => <option key={rg.id} value={rg.id}>{rg.code} - {rg.name}</option>)}
                       </select>
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+                    <div className="gs-form-row-2">
                       <input className="gs-input" type="number" value={varPriceToman} onChange={(e) => setVarPriceToman(e.target.value)} placeholder={t("قیمت اصلی (تومان)", "Price (Toman)")} dir="ltr" />
                       <input className="gs-input" type="number" value={varSaleToman} onChange={(e) => setVarSaleToman(e.target.value)} placeholder={t("قیمت با تخفیف (اختیاری)", "Sale Price (optional)")} dir="ltr" />
                     </div>
